@@ -56,7 +56,17 @@ local TAB_DEFS = {
 }
 
 local function IsAdmin(ply)
-    return IsValid(ply) and (ply:IsAdmin() or ply:IsSuperAdmin())
+    if not IsValid(ply) then return false end
+    if ply:IsAdmin() or ply:IsSuperAdmin() then return true end
+
+    -- ULib groups can grant XGUI access without using the engine's built-in
+    -- admin groups. This is a UI visibility check only; ULX still authorizes
+    -- every command when XGUI is opened.
+    if isfunction(ply.query) then
+        local ok, allowed = pcall(ply.query, ply, "ulx menu")
+        if ok and allowed == true then return true end
+    end
+    return false
 end
 
 local function GetPanelHost(parent)
@@ -142,8 +152,9 @@ local function GetJobs()
 
     local categories = DarkRP.getCategories and DarkRP.getCategories()
     local output, seen = {}, {}
+    local hasJobCategories = istable(categories) and istable(categories.jobs) and next(categories.jobs) ~= nil
 
-    if istable(categories) and istable(categories.jobs) then
+    if hasJobCategories then
         for _, category in pairs(categories.jobs) do
             if CanSeeCategory(category, LocalPlayer()) then
                 for _, job in pairs(category.members or {}) do
@@ -163,7 +174,7 @@ local function GetJobs()
         end
     end
 
-    if #output == 0 and istable(RPExtraTeams) then
+    if not hasJobCategories and istable(RPExtraTeams) then
         for _, job in pairs(RPExtraTeams) do
             if istable(job) and job.command and not seen[job] then
                 local adminLevel = tonumber(job.admin) or 0
@@ -294,7 +305,10 @@ local function GetPropCategories()
 
     local result = {}
     for _, category in pairs(found) do result[#result + 1] = category end
-    table.sort(result, function(a, b) return a.name < b.name end)
+    table.sort(result, function(a, b)
+        if a.id ~= b.id then return a.id < b.id end
+        return a.name < b.name
+    end)
     return result
 end
 
@@ -448,7 +462,8 @@ local function GetDarkRPEntities()
     if not DarkRP then return result end
 
     local categories = DarkRP.getCategories and DarkRP.getCategories()
-    if istable(categories) and istable(categories.entities) then
+    local hasEntityCategories = istable(categories) and istable(categories.entities) and next(categories.entities) ~= nil
+    if hasEntityCategories then
         for _, category in pairs(categories.entities) do
             if CanSeeCategory(category, ply) then
                 for _, item in pairs(category.members or {}) do
@@ -461,7 +476,7 @@ local function GetDarkRPEntities()
         end
     end
 
-    if #result == 0 and istable(DarkRPEntities) then
+    if not hasEntityCategories and istable(DarkRPEntities) then
         for _, item in pairs(DarkRPEntities) do
             if istable(item) and item.cmd and IsAllowedForJob(item, ply) and not seen[item] then
                 result[#result + 1] = { item = item, category = item.category or "Other" }
