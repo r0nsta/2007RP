@@ -161,10 +161,10 @@ local function DrawPortrait(x, y, w, h, ply)
     local focusZ = math.Clamp(mins.z + height * 0.86, mins.z + 48, maxs.z)
     local focus = Vector(0, 0, focusZ)
     -- Close portrait framing: face and shoulders, not the full character.
-    local cameraPos = Vector(54, 0, focusZ + 1)
+    local cameraPos = Vector(46, 0, focusZ + 1)
     local cameraAng = (focus - cameraPos):Angle()
 
-    cam.Start3D(cameraPos, cameraAng, 30, x, y, w, h, 1, 4096)
+    cam.Start3D(cameraPos, cameraAng, 27, x, y, w, h, 1, 4096)
         render.SuppressEngineLighting(true)
         render.SetLightingOrigin(vector_origin)
         render.ResetModelLighting(0.9, 0.9, 0.9)
@@ -191,12 +191,13 @@ local function PaintHUD()
     if not IsValid(ply) or not ply:Alive() then return end
 
     local sw, sh = ScrW(), ScrH()
-    local scale = math.Clamp(sw / 1920, 0.78, 1.15)
-    local x, y = 8 * scale, sh - 132 * scale
-    local w, h = 310 * scale, 122 * scale
-    local gap = 5 * scale
-    local portraitW, portraitH = 128 * scale, 150 * scale
-    local portraitX, portraitY = x + w + gap, sh - portraitH - 8 * scale
+    -- Scale the whole HUD up slightly while keeping a consistent corner anchor.
+    local scale = math.Clamp(sw / 1920, 0.78, 1.15) * 1.1
+    local x = 2 * scale
+    local w, h = 341 * scale, 134 * scale
+    local y = sh - h - 2 * scale
+    local portraitW, portraitH = 141 * scale, 165 * scale
+    local portraitX, portraitY = x + w, sh - portraitH - 2 * scale
 
     local money = GetDarkRPVar(ply, "money", 0)
     local salary = GetDarkRPVar(ply, "salary", 0)
