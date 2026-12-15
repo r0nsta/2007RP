@@ -432,13 +432,15 @@ local function BuildJobs()
     if #jobs == 0 then Notice(pnl, "No jobs found", "DarkRP has not exposed any job definitions yet.") return pnl end
 
     local selected = jobs[1]
-    local previewCard = Card(pnl, 390)
+    local previewCard = Card(pnl, 440)
     previewCard:DockMargin(8, 6, 8, 10)
     local modelPanel = vgui.Create("DModelPanel", previewCard)
     modelPanel:SetMouseInputEnabled(true)
     modelPanel:SetKeyboardInputEnabled(false)
 
     local info = vgui.Create("DPanel", previewCard)
+    local roster = vgui.Create("DPanel", previewCard)
+    roster.Paint = function(self, w, h) surface.SetDrawColor(35, 35, 35, 255) surface.DrawRect(0, 0, w, h) surface.SetDrawColor(C.border) surface.DrawOutlinedRect(0, 0, w, h, 1) end
     info.Paint = function(self, w, h)
         surface.SetDrawColor(44, 44, 44, 255) surface.DrawRect(0, 0, w, h)
         surface.SetDrawColor(C.orange) surface.DrawRect(0, 0, 3, h)
@@ -460,7 +462,8 @@ local function BuildJobs()
         surface.SetDrawColor(C.border) surface.DrawOutlinedRect(0, 0, w, h, 1)
     end
 
-    local phase, progress, pending = "idle", 1, nil
+    local phase, progress, pending, holdUntil = "idle", 1, nil, 0
+    local rosterTitle, rosterCount
     local function SetPreview(entry)
         selected = entry
         local job = entry.data
@@ -471,24 +474,62 @@ local function BuildJobs()
         salary:SizeToContents()
         apply:SetText(RequiresVote(job, LocalPlayer()) and "Request Job Vote" or "Become this Job")
         SetupInteractiveModel(modelPanel, GetJobModel(job), 1.0)
+        roster:Clear()
+        rosterTitle = vgui.Create("DLabel", roster)
+        rosterTitle:SetPos(14, 14) rosterTitle:SetFont("DermaDefaultBold") rosterTitle:SetTextColor(C.text)
+        rosterTitle:SetText("ON THIS JOB") rosterTitle:SizeToContents()
+        local members = {}
+        for _, ply in ipairs(player.GetAll()) do
+            if IsValid(ply) and ply:Team() == job.team then members[#members + 1] = ply end
+        end
+        table.sort(members, function(x, y) return string.lower(x:Nick()) < string.lower(y:Nick()) end)
+        rosterCount = vgui.Create("DLabel", roster)
+        rosterCount:SetPos(14, 36) rosterCount:SetFont("DermaDefault") rosterCount:SetTextColor(C.green)
+        rosterCount:SetText(#members .. " online") rosterCount:SizeToContents()
+        local y = 62
+        if #members == 0 then
+            local empty = vgui.Create("DLabel", roster)
+            empty:SetPos(14, y) empty:SetFont("DermaDefault") empty:SetTextColor(C.muted)
+            empty:SetText("Nobody is currently working this job.") empty:SizeToContents()
+        else
+            for _, member in ipairs(members) do
+                local row = vgui.Create("DButton", roster)
+                row:SetPos(10, y) row:SetSize(220, 30) row:SetText("")
+                row.Paint = function(self, w, h)
+                    surface.SetDrawColor(self:IsHovered() and Color(66, 66, 66) or Color(46, 46, 46)) surface.DrawRect(0, 0, w, h)
+                    draw.SimpleText(IsValid(member) and member:Nick() or "Player left", "DermaDefaultBold", 9, h / 2, C.text, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+                    draw.SimpleText("PROFILE >", "DermaDefault", w - 8, h / 2, C.orange, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+                end
+                row.DoClick = function()
+                    if not IsValid(member) then return end
+                    local id64 = member:SteamID64()
+                    if isstring(id64) and id64 ~= "" and id64 ~= "0" then gui.OpenURL("https://steamcommunity.com/profiles/" .. id64) end
+                end
+                y = y + 34
+            end
+        end
     end
 
     previewCard.Think = function(self)
         if phase == "closing" then
-            progress = math.max(0, progress - FrameTime() * 3.8)
+            progress = math.max(0, progress - FrameTime() * 2.6)
             local eased = progress * progress
-            info:SetAlpha(255 * eased) modelPanel:SetAlpha(255 * eased)
-            self:SetTall(math.floor(Lerp(eased, 66, 390)))
+            info:SetAlpha(255 * eased) modelPanel:SetAlpha(255 * eased) roster:SetAlpha(255 * eased)
+            self:SetTall(math.floor(Lerp(eased, 66, 440)))
             if progress <= 0 then
                 if pending then SetPreview(pending) pending = nil end
-                phase = "opening"
+                holdUntil = CurTime() + 0.28
+                phase = "hold"
             end
+        elseif phase == "hold" and CurTime() >= holdUntil then
+            progress = 0
+            phase = "opening"
         elseif phase == "opening" then
-            progress = math.min(1, progress + FrameTime() * 3.8)
+            progress = math.min(1, progress + FrameTime() * 2.6)
             local eased = 1 - (1 - progress) * (1 - progress)
             info:SetAlpha(255 * eased) modelPanel:SetAlpha(255 * eased)
             self:SetTall(math.floor(Lerp(eased, 66, 390)))
-            if progress >= 1 then self:SetTall(390) info:SetAlpha(255) modelPanel:SetAlpha(255) phase = "idle" end
+            if progress >= 1 then self:SetTall(440) info:SetAlpha(255) modelPanel:SetAlpha(255) roster:SetAlpha(255) phase = "idle" end
         end
     end
 
@@ -500,15 +541,18 @@ local function BuildJobs()
     end
 
     previewCard.PerformLayout = function(self, w, h)
-        local modelWide = math.min(300, math.max(220, math.floor(w * 0.27)))
+        local modelWide = math.min(250, math.max(190, math.floor(w * 0.22)))
+        local rosterWide = math.min(270, math.max(210, math.floor(w * 0.24)))
+        local infoWide = math.max(250, w - modelWide - rosterWide - 44)
         modelPanel:SetPos(10, 10) modelPanel:SetSize(modelWide, math.max(1, h - 20))
-        info:SetPos(modelWide + 20, 10) info:SetSize(math.max(1, w - modelWide - 30), math.max(1, h - 20))
+        info:SetPos(modelWide + 20, 10) info:SetSize(infoWide, math.max(1, h - 20))
+        roster:SetPos(modelWide + infoWide + 30, 10) roster:SetSize(rosterWide, math.max(1, h - 20))
         local iw, ih = info:GetSize()
         title:SetPos(20, 18) title:SetWide(iw - 40)
-        category:SetPos(22, 58) category:SetWide(iw - 44)
-        description:SetPos(22, 96) description:SetSize(iw - 44, math.max(70, ih - 190))
-        salary:SetPos(22, ih - 82)
-        apply:SetPos(20, ih - 58) apply:SetWide(math.min(260, iw - 40))
+        category:SetPos(22, 60) category:SetWide(iw - 44)
+        description:SetPos(22, 100) description:SetSize(iw - 44, math.max(70, ih - 205))
+        salary:SetPos(22, ih - 104)
+        apply:SetPos(20, ih - 58) apply:SetWide(math.min(280, iw - 40))
     end
 
     apply.DoClick = function()
