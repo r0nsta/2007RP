@@ -466,10 +466,11 @@ local function SaveTabSelection()
     for name, sheet in pairs(tabs or {}) do
         if istable(sheet) and IsValid(sheet.Tab) and not sheet.Tab._2007RPWrapped then
             local tab = sheet.Tab
+            local tabName = name
             local original = tab.DoClick
             tab.DoClick = function(self, ...)
                 if isfunction(original) then original(self, ...) end
-                cookie.Set("2007rp_last_menu_tab", name)
+                cookie.Set("2007rp_last_menu_tab", tabName)
             end
             tab._2007RPWrapped = true
         end
@@ -539,7 +540,8 @@ hook.Add("PlayerBindPress", "2007RP_NativeMenu_F4", function(_, bind, pressed)
                 g_SpawnMenu:Open()
                 local remembered = cookie.GetString("2007rp_last_menu_tab", "")
                 local target = remembered ~= "" and remembered or JOBS_TAB
-                spawnmenu.SwitchCreationTab(target)
+                if not spawnmenu.GetCreationTabs()[target] then target = JOBS_TAB end
+                if spawnmenu.GetCreationTabs()[target] then spawnmenu.SwitchCreationTab(target) end
             end
         end)
         return true
@@ -551,6 +553,7 @@ hook.Add("PlayerBindPress", "2007RP_NativeMenu_F4", function(_, bind, pressed)
         g_SpawnMenu:Open()
         local remembered = cookie.GetString("2007rp_last_menu_tab", "")
         local target = remembered ~= "" and remembered or JOBS_TAB
+        if not spawnmenu.GetCreationTabs()[target] then target = JOBS_TAB end
         if spawnmenu.GetCreationTabs()[target] then spawnmenu.SwitchCreationTab(target) end
     end
     return true
