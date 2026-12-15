@@ -14,7 +14,7 @@ local OPEN_SOURCE = "q"
 local QPressWasMenuAlreadyOpen = false
 local CUSTOM_TAB_NAMES = {
     ["Jobs"] = true, ["Entities"] = true, ["Inventory"] = true,
-    ["Loadout"] = true, ["Casino"] = true, ["Misc"] = true, ["Admin"] = true
+    ["Loadout"] = true, ["Casino"] = true, ["Misc"] = true, ["Settings"] = true, ["Admin"] = true
 }
 
 local CUSTOM_TABS = {
@@ -362,7 +362,7 @@ local function SetupInteractiveModel(panel, model, scale)
         local size = maxs - mins
         local radius = math.max(size.x, size.y, size.z, 24) * 0.5
         local fov = math.rad(self:GetFOV() * 0.5)
-        local distance = (radius / math.sin(fov)) * 1.35 * (self._2007RPZoom or 1) * (self._2007RPScale or 1)
+        local distance = (radius / math.sin(fov)) * 1.08 * (self._2007RPZoom or 1) * (self._2007RPScale or 1)
         local look = center + Vector(0, 0, size.z * 0.04)
         local cam = center + Vector(distance, distance * 0.10, size.z * 0.02)
         return look, cam
@@ -476,22 +476,43 @@ local function BuildJobs()
     applyButton:SetText("Become this Job")
     applyButton:SetPos(0, 204)
 
-    local function UpdatePreview(entry)
-        selected = entry
-        local job = entry.data
-        local model = GetJobModel(job)
-        previewTitle:SetText(tostring(job.name or "Unnamed job"))
-        previewTitle:SizeToContents()
-        previewCategory:SetText(tostring(entry.category or "Other"))
-        previewCategory:SizeToContents()
-        previewDescription:SetWide(math.max(180, previewCard:GetWide() - 270))
-        previewDescription:SetText(tostring(job.description or "No description provided."))
-        previewMeta:SetText("Salary: $" .. string.Comma(tonumber(job.salary) or 0) ..
-            (RequiresVote(job, LocalPlayer()) and "    •    Vote required" or ""))
-        previewMeta:SizeToContents()
-        applyButton:SetText(RequiresVote(job, LocalPlayer()) and "Request Job Vote" or "Become this Job")
+    local previewTransition = false
+    local previewTargetHeight = 584
+    previewCard.Think = function(self)
+        if previewTransition then
+            local current = self:GetTall()
+            local nextHeight = Lerp(math.min(FrameTime() * 8, 1), current, previewTargetHeight)
+            self:SetTall(nextHeight)
+            if math.abs(nextHeight - previewTargetHeight) < 2 then
+                self:SetTall(previewTargetHeight)
+                previewTransition = false
+            end
+        end
+    end
 
-        SetupInteractiveModel(modelPanel, model, 1.35)
+    local function UpdatePreview(entry)
+        if not entry or selected == entry then return end
+        selected = entry
+        previewTargetHeight = 52
+        previewTransition = true
+        local job = entry.data
+        timer.Simple(0.18, function()
+            if not IsValid(previewCard) then return end
+            local model = GetJobModel(job)
+            previewTitle:SetText(tostring(job.name or "Unnamed job"))
+            previewTitle:SizeToContents()
+            previewCategory:SetText(tostring(entry.category or "Other"))
+            previewCategory:SizeToContents()
+            previewDescription:SetWide(math.max(180, previewCard:GetWide() - 390))
+            previewDescription:SetText(tostring(job.description or "No description provided."))
+            previewMeta:SetText("Salary: $" .. string.Comma(tonumber(job.salary) or 0) ..
+                (RequiresVote(job, LocalPlayer()) and "    •    Vote required" or ""))
+            previewMeta:SizeToContents()
+            applyButton:SetText(RequiresVote(job, LocalPlayer()) and "Request Job Vote" or "Become this Job")
+            SetupInteractiveModel(modelPanel, model, 1.0)
+            previewTargetHeight = 584
+            previewTransition = true
+        end)
     end
 
     previewCard.PerformLayout = function(self, w, h)
@@ -746,70 +767,71 @@ local function BuildEntities()
     return pnl
 end
 
-local function LargerTabsEnabled()
-    return cookie.GetNumber("2007rp_larger_q_tabs", 0) == 1
+local function GetTabScale()
+    return math.Clamp(cookie.GetNumber("2007rp_q_tab_scale", 0), 0, 20)
 end
 
 local function ApplyQTabSizing()
     if not IsValid(g_SpawnMenu) or not isfunction(g_SpawnMenu.GetCreationMenu) then return end
     local creation = g_SpawnMenu:GetCreationMenu()
     if not IsValid(creation) or not isfunction(creation.GetCreationTabs) then return end
-    local larger = LargerTabsEnabled()
-    if not creation._2007RPOriginalPerformLayout then
-        creation._2007RPOriginalPerformLayout = creation.PerformLayout
-        creation.PerformLayout = function(self, ...)
-            if isfunction(self._2007RPOriginalPerformLayout) then self._2007RPOriginalPerformLayout(self, ...) end
-            for _, sheet in pairs(self:GetCreationTabs() or {}) do
-                local tab = istable(sheet) and sheet.Tab or nil
-                if IsValid(tab) then
-                    if not tab._2007RPBaseSize then
-                        tab._2007RPBaseWide, tab._2007RPBaseTall = tab:GetSize()
-                        tab._2007RPBaseX, tab._2007RPBaseY = tab:GetPos()
-                        tab._2007RPBaseSize = true
-                    end
-                    local extra = LargerTabsEnabled() and 14 or 0
-                    tab:SetSize(tab._2007RPBaseWide + extra, tab._2007RPBaseTall + (LargerTabsEnabled() and 8 or 0))
-                    tab:SetPos(tab._2007RPBaseX, tab._2007RPBaseY - (LargerTabsEnabled() and 3 or 0))
-                end
-            end
-        end
-    end
-    creation:InvalidateLayout(true)
+    local amount = GetTabScale()
     for _, sheet in pairs(creation:GetCreationTabs() or {}) do
         local tab = istable(sheet) and sheet.Tab or nil
         if IsValid(tab) then
             if not tab._2007RPBaseSize then
                 tab._2007RPBaseWide, tab._2007RPBaseTall = tab:GetSize()
-                tab._2007RPBaseX, tab._2007RPBaseY = tab:GetPos()
                 tab._2007RPBaseSize = true
             end
-            tab:SetSize(math.max(tab._2007RPBaseWide, larger and 94 or 0) + (larger and 14 or 0),
-                tab._2007RPBaseTall + (larger and 8 or 0))
+            tab:SetSize(tab._2007RPBaseWide + amount * 2, tab._2007RPBaseTall + amount)
         end
     end
+    creation:InvalidateLayout(true)
 end
 
-local function BuildMisc()
+local function BuildSettings()
     local pnl = Panel()
-    Header(pnl, "Misc", "Personalise the appearance of your Q menu.")
-    local card = Card(pnl, 76)
-    local checkbox = vgui.Create("DCheckBoxLabel", card)
-    checkbox:SetPos(14, 12)
-    checkbox:SetText("Slightly larger Q menu tabs")
-    checkbox:SetFont("DermaDefaultBold")
-    checkbox:SetTextColor(C.text)
-    checkbox:SetValue(LargerTabsEnabled() and 1 or 0)
-    checkbox:SizeToContents()
+    Header(pnl, "Settings", "Personalise your 2007RP menu.")
+    local sheet = vgui.Create("DPropertySheet", pnl)
+    sheet:Dock(FILL)
+    sheet:DockMargin(8, 4, 8, 8)
+    local general = vgui.Create("DPanel", sheet)
+    general.Paint = function() end
+    local generalLabel = vgui.Create("DLabel", general)
+    generalLabel:Dock(TOP)
+    generalLabel:DockMargin(12, 14, 8, 0)
+    generalLabel:SetTextColor(C.muted)
+    generalLabel:SetText("General settings will appear here.")
+    local menu = vgui.Create("DPanel", sheet)
+    menu.Paint = function() end
+    local card = Card(menu, 100)
+    card:DockMargin(8, 12, 8, 8)
+    local label = vgui.Create("DLabel", card)
+    label:SetPos(14, 10)
+    label:SetFont("DermaDefaultBold")
+    label:SetTextColor(C.text)
+    label:SetText("Q menu tab size")
+    label:SizeToContents()
     local description = vgui.Create("DLabel", card)
-    description:SetPos(34, 39)
+    description:SetPos(14, 34)
     description:SetFont("DermaDefault")
     description:SetTextColor(C.muted)
-    description:SetText("Makes the tabs across the top of the Q menu easier to see and select.")
+    description:SetText("Adjust the width and height of the tabs along the top of the Q menu.")
     description:SizeToContents()
-    checkbox.OnChange = function(_, checked)
-        cookie.Set("2007rp_larger_q_tabs", checked and "1" or "0")
+    local slider = vgui.Create("DNumSlider", card)
+    slider:SetPos(10, 56)
+    slider:SetSize(430, 34)
+    slider:SetText("Tab size")
+    slider:SetMin(0)
+    slider:SetMax(20)
+    slider:SetDecimals(0)
+    slider:SetValue(GetTabScale())
+    slider.OnValueChanged = function(_, value)
+        cookie.Set("2007rp_q_tab_scale", tostring(math.Round(value)))
         timer.Simple(0, ApplyQTabSizing)
     end
+    sheet:AddSheet("Settings", general, "icon16/cog.png")
+    sheet:AddSheet("Menu", menu, "icon16/application_view_list.png")
     return pnl
 end
 
@@ -848,24 +870,34 @@ local function PruneSpawnlistBrowseUI()
     if not IsValid(g_SpawnMenu) or not isfunction(g_SpawnMenu.GetCreationMenu) then return end
     local creation = g_SpawnMenu:GetCreationMenu()
     if not IsValid(creation) then return end
+    local function ReadPanelText(panel)
+        if not IsValid(panel) then return "" end
+        if isfunction(panel.GetText) then
+            local ok, value = pcall(panel.GetText, panel)
+            if ok and isstring(value) and value ~= "" then return string.Trim(string.lower(value)) end
+        end
+        if isfunction(panel.GetLabel) then
+            local ok, label = pcall(panel.GetLabel, panel)
+            if ok and IsValid(label) and isfunction(label.GetText) then return string.Trim(string.lower(tostring(label:GetText() or ""))) end
+        end
+        for _, child in ipairs(panel:GetChildren()) do
+            if IsValid(child) and child:GetClassName() == "DLabel" then
+                local value = string.Trim(string.lower(tostring(child:GetText() or "")))
+                if value ~= "" then return value end
+            end
+        end
+        return ""
+    end
     local function Walk(panel)
         if not IsValid(panel) then return end
-        local children = table.Copy(panel:GetChildren())
-        for _, child in ipairs(children) do
+        for _, child in ipairs(table.Copy(panel:GetChildren())) do
             if not IsValid(child) then continue end
             local class = child:GetClassName()
-            local label = ""
-            if isfunction(child.GetText) then label = string.Trim(string.lower(tostring(child:GetText() or ""))) end
-            if (class == "DTree_Node" or class == "DTreeNode") and
-                (label == "browse" or label == "addons" or label == "games") then
-                child:Remove()
-                continue
-            end
-            if class == "DTextEntry" or class == "DSearchEntry" then
-                child:Remove()
-                continue
-            end
-            Walk(child)
+            local label = ReadPanelText(child)
+            local isTreeNode = string.find(class, "Tree", 1, true) ~= nil
+            if isTreeNode and (label == "browse" or label == "addons" or label == "games") then child:Remove()
+            elseif class == "DTextEntry" or class == "DSearchEntry" or class == "DSearchBox" then child:Remove()
+            else Walk(child) end
         end
     end
     Walk(creation)
@@ -874,7 +906,7 @@ end
 local function ScheduleSpawnlistCleanup()
     timer.Simple(0.1, PruneSpawnlistBrowseUI)
     timer.Simple(0.5, PruneSpawnlistBrowseUI)
-    timer.Simple(1, PruneSpawnlistBrowseUI)
+    timer.Simple(1, PruneSpawnlistBrowseUI)\n    timer.Simple(2, PruneSpawnlistBrowseUI)\n    timer.Simple(5, PruneSpawnlistBrowseUI)
 end
 
 local function RegisterNativeTabs()
