@@ -752,6 +752,43 @@ local function BuildAdmin()
     return pnl
 end
 
+local function PruneSpawnlistBrowseUI()
+    if not IsValid(g_SpawnMenu) or not isfunction(g_SpawnMenu.GetCreationMenu) then return end
+    local creation = g_SpawnMenu:GetCreationMenu()
+    if not IsValid(creation) or not isfunction(creation.GetCreationTabs) then return end
+    local tabs = creation:GetCreationTabs()
+    local props = PROPS_TAB and tabs[PROPS_TAB]
+    local root = istable(props) and (props.ContentPanel or props.Panel) or nil
+    if not IsValid(root) then return end
+
+    local function Walk(panel)
+        if not IsValid(panel) then return end
+        for _, child in ipairs(panel:GetChildren()) do
+            if not IsValid(child) then continue end
+            local class = child:GetClassName()
+            if class == "DTree_Node" or class == "DTreeNode" then
+                local label = isfunction(child.GetText) and string.Trim(string.lower(tostring(child:GetText() or ""))) or ""
+                if label == "browse" then
+                    child:Remove()
+                    continue
+                end
+            end
+            if class == "DTextEntry" or class == "DSearchEntry" then
+                child:Remove()
+                continue
+            end
+            Walk(child)
+        end
+    end
+    Walk(root)
+end
+
+local function ScheduleSpawnlistCleanup()
+    timer.Simple(0.1, PruneSpawnlistBrowseUI)
+    timer.Simple(0.5, PruneSpawnlistBrowseUI)
+    timer.Simple(1, PruneSpawnlistBrowseUI)
+end
+
 local function RegisterNativeTabs()
     if not spawnmenu or not isfunction(spawnmenu.GetCreationTabs) then return end
     InstallToolFilter()
@@ -821,7 +858,7 @@ hook.Add("PreReloadToolsMenu", "2007RP_NativeMenu_Register", RegisterNativeTabs)
 
 hook.Remove("SpawnMenuCreated", "2007RP_NativeMenu_Configure")
 hook.Add("SpawnMenuCreated", "2007RP_NativeMenu_Configure", function(spawnMenu)
-    timer.Simple(0, function() InstallToolFilter(); InstallPropTableFilters(); SaveTabSelection() end)
+    timer.Simple(0, function() InstallToolFilter(); InstallPropTableFilters(); SaveTabSelection(); ScheduleSpawnlistCleanup() end)
 end)
 
 hook.Remove("SpawnMenuOpened", "2007RP_NativeMenu_RouteQ")
@@ -840,6 +877,7 @@ hook.Add("SpawnMenuOpened", "2007RP_NativeMenu_RouteQ", function()
     end
     OPEN_SOURCE = "q"
     timer.Simple(0, SaveTabSelection)
+    ScheduleSpawnlistCleanup()
 end)
 
 hook.Remove("PlayerBindPress", "2007RP_NativeMenu_F4")
@@ -868,7 +906,7 @@ end)
 hook.Remove("OnReloaded", "2007RP_NativeMenu_Reload")
 hook.Add("OnReloaded", "2007RP_NativeMenu_Reload", function()
     timer.Simple(0, function()
-        if spawnmenu and spawnmenu.GetCreationTabs then RegisterNativeTabs() end
+        if spawnmenu and spawnmenu.GetCreationTabs then RegisterNativeTabs(); ScheduleSpawnlistCleanup() end
     end)
 end)
 
