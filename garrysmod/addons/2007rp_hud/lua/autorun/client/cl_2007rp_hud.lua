@@ -7,6 +7,7 @@ local HUD = {}
 HUD.HookID = "2007RP_CustomLocalHUD"
 HUD.Model = nil
 HUD.ModelPath = nil
+HUD.Avatar = nil
 HUD.Health = 100
 HUD.Armour = 0
 HUD.LastModelSync = 0
@@ -53,7 +54,8 @@ local COL = {
     muted = Color(178, 180, 181, 255),
     green = Color(105, 190, 112, 255),
     track = Color(13, 14, 15, 245),
-    armour = Color(155, 174, 190, 255)
+    armour = Color(155, 174, 190, 255),
+    health = Color(190, 48, 48, 255)
 }
 
 local function GetDarkRPVar(ply, key, fallback)
@@ -96,74 +98,34 @@ local function GetJobName(ply)
     return "Unemployed"
 end
 
-local function SyncPortrait(ply)
-    if not IsValid(ply) then return end
-
-    local modelPath = ply:GetModel()
-    if not isstring(modelPath) or modelPath == "" then return end
-
-    if not IsValid(HUD.Model) or HUD.ModelPath ~= modelPath then
-        if IsValid(HUD.Model) then HUD.Model:Remove() end
-
-        HUD.Model = ClientsideModel(modelPath, RENDERGROUP_OPAQUE)
-        HUD.ModelPath = modelPath
-
-        if not IsValid(HUD.Model) then return end
-        HUD.Model:SetNoDraw(true)
-        HUD.Model:SetPos(vector_origin)
-        HUD.Model:SetAngles(Angle(0, 180, 0))
-    end
-
-    if not IsValid(HUD.Model) then return end
-
-    HUD.Model:SetSkin(ply:GetSkin() or 0)
-    for _, bodygroup in ipairs(ply:GetBodyGroups() or {}) do
-        HUD.Model:SetBodygroup(bodygroup.id, ply:GetBodygroup(bodygroup.id))
-    end
-
-    if isfunction(HUD.Model.SetPlayerColor) and isfunction(ply.GetPlayerColor) then
-        HUD.Model:SetPlayerColor(ply:GetPlayerColor())
-    end
-end
-
 local function DrawPortrait(x, y, w, h, ply)
     if not IsValid(ply) then return end
 
-    if CurTime() >= HUD.LastModelSync then
-        HUD.LastModelSync = CurTime() + 1
-        SyncPortrait(ply)
-    end
+    -- Render the real player entity, not a static ClientsideModel. This keeps
+    -- the live bone pose, sequence, gestures and weapon attachment.
+    local mins, maxs = ply:GetRenderBounds()
+    local height = math.max(maxs.z - mins.z, 64)
+    local focus = ply:GetPos() + Vector(0, 0, mins.z + height * 0.78)
+    local forward = ply:GetForward()
+    local distance = math.max(height * 0.72, 52)
+    local cameraPos = focus + forward * distance
+    local cameraAng = (focus - cameraPos):Angle()
 
-    local model = HUD.Model
-    if not IsValid(model) then return end
-
-    local mins, maxs = model:GetRenderBounds()
-    local center = (mins + maxs) * 0.5
-    local height = math.max(maxs.z - mins.z, 48)
-    local distance = math.max(height * 1.55, 90)
-
-    model:SetPos(Vector(0, 0, -mins.z))
-    model:SetAngles(Angle(0, 180, 0))
-
-    -- Render only the model in this viewport; no panel or backdrop is painted.
-    cam.Start3D(
-        Vector(distance, 0, center.z - mins.z),
-        Angle(0, 180, 0),
-        28,
-        x, y, w, h,
-        1,
-        4096
-    )
+    cam.Start3D(cameraPos, cameraAng, 34, x, y, w, h, 1, 4096)
         render.SuppressEngineLighting(true)
-        render.SetLightingOrigin(model:GetPos())
-        render.ResetModelLighting(0.85, 0.85, 0.85)
+        render.SetLightingOrigin(ply:GetPos())
+        render.ResetModelLighting(0.9, 0.9, 0.9)
         render.SetColorModulation(1, 1, 1)
-        model:DrawModel()
+        ply:DrawModel()
+
+        local weapon = ply:GetActiveWeapon()
+        if IsValid(weapon) then weapon:DrawModel() end
+
         render.SuppressEngineLighting(false)
     cam.End3D()
 end
 
-local function DrawBar(x, y, w, h, fraction, fillColor)
+local function DrawBar(x, y, w, h, fraction, fillColor, label)
     fraction = math.Clamp(tonumber(fraction) or 0, 0, 1)
     draw.RoundedBox(4, x, y, w, h, COL.track)
 
@@ -171,6 +133,7 @@ local function DrawBar(x, y, w, h, fraction, fillColor)
     if fillWidth > 0 then
         draw.RoundedBox(3, x + 2, y + 2, fillWidth, h - 4, fillColor)
     end
+    if label then draw.SimpleText(label, "2007RP.HUD.Label", x + w / 2, y + h / 2, COL.white, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER) end
 end
 
 local function PaintHUD()
@@ -179,15 +142,16 @@ local function PaintHUD()
 
     local sw, sh = ScrW(), ScrH()
     local scale = math.Clamp(sw / 1920, 0.78, 1.15)
-    local x, y = 28 * scale, sh - 174 * scale
-    local w, h = 350 * scale, 144 * scale
-    local gap = 8 * scale
-    local portraitW, portraitH = 116 * scale, 164 * scale
-    local portraitX, portraitY = x + w + gap, sh - portraitH - 14 * scale
+    local x, y = 12 * scale, sh - 174 * scale
+    local w, h = 370 * scale, 144 * scale
+    local gap = 4 * scale
+    local portraitW, portraitH = 142 * scale, 176 * scale
+    local portraitX, portraitY = x + w + gap, sh - portraitH - 10 * scale
 
     local money = GetDarkRPVar(ply, "money", 0)
     local salary = GetDarkRPVar(ply, "salary", 0)
     local jobName = GetJobName(ply)
+    local rpName = GetDarkRPVar(ply, "rpname", ply:Nick())
 
     local maxHealth = 100
     if GAMEMODE and GAMEMODE.Config and tonumber(GAMEMODE.Config.startinghealth) then
@@ -205,22 +169,37 @@ local function PaintHUD()
     draw.RoundedBoxEx(6, x, y, 5 * scale, h, COL.orange, true, false, true, false)
     draw.RoundedBox(4, x + 10 * scale, y + 9 * scale, w - 20 * scale, h - 18 * scale, COL.inner)
 
-    local left = x + 23 * scale
+    local avatarSize = 48 * scale
+    local avatarX, avatarY = x + 16 * scale, y + 16 * scale
+    if not IsValid(HUD.Avatar) then
+        HUD.Avatar = vgui.Create("AvatarImage")
+        HUD.Avatar:SetSize(avatarSize, avatarSize)
+        HUD.Avatar:SetPaintedManually(true)
+    end
+    if IsValid(HUD.Avatar) then
+        HUD.Avatar:SetSize(avatarSize, avatarSize)
+        HUD.Avatar:SetPos(avatarX, avatarY)
+        HUD.Avatar:SetPlayer(ply, 64)
+        HUD.Avatar:PaintManual()
+    end
+
+    local left = x + 76 * scale
     local right = x + w - 18 * scale
 
-    draw.SimpleText(FormatMoney(money), "2007RP.HUD.Money", left, y + 13 * scale, COL.white, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
-    draw.SimpleText(jobName, "2007RP.HUD.Job", left, y + 48 * scale, COL.white, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+    draw.SimpleText(FormatMoney(money), "2007RP.HUD.Money", left, y + 8 * scale, COL.white, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+    draw.SimpleText(tostring(rpName), "2007RP.HUD.Label", left, y + 39 * scale, COL.muted, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+    draw.SimpleText(jobName, "2007RP.HUD.Job", left, y + 58 * scale, COL.white, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
 
-    draw.SimpleText("SALARY", "2007RP.HUD.Label", left, y + 83 * scale, COL.muted, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
-    draw.SimpleText(FormatMoney(salary) .. " / payday", "2007RP.HUD.Value", right, y + 81 * scale, COL.green, TEXT_ALIGN_RIGHT, TEXT_ALIGN_TOP)
+    draw.SimpleText("SALARY", "2007RP.HUD.Label", left, y + 91 * scale, COL.muted, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+    draw.SimpleText(FormatMoney(salary) .. " / payday", "2007RP.HUD.Value", right, y + 89 * scale, COL.green, TEXT_ALIGN_RIGHT, TEXT_ALIGN_TOP)
 
-    draw.SimpleText("HEALTH", "2007RP.HUD.Label", left, y + 108 * scale, COL.white, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-    DrawBar(left + 79 * scale, y + 101 * scale, w - 119 * scale, 14 * scale,
-        HUD.Health / maxHealth, COL.orange)
+    draw.SimpleText("HEALTH", "2007RP.HUD.Label", left, y + 119 * scale, COL.white, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+    DrawBar(left + 79 * scale, y + 111 * scale, w - 119 * scale, 20 * scale,
+        HUD.Health / maxHealth, COL.health, math.floor(ply:Health()) .. "/" .. math.floor(maxHealth)
 
     if targetArmour > 0 then
-        draw.SimpleText("ARMOUR", "2007RP.HUD.Label", left, y + 128 * scale, COL.muted, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-        DrawBar(left + 79 * scale, y + 121 * scale, w - 119 * scale, 12 * scale,
+        draw.SimpleText("ARMOUR", "2007RP.HUD.Label", left, y + 137 * scale, COL.muted, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+        DrawBar(left + 79 * scale, y + 131 * scale, w - 119 * scale, 10 * scale,
             HUD.Armour / 100, COL.armour)
     end
 
@@ -235,4 +214,5 @@ hook.Add("HUDPaint", HUD.HookID, PaintHUD)
 
 hook.Add("ShutDown", "2007RP.CleanupHUDPortrait", function()
     if IsValid(HUD.Model) then HUD.Model:Remove() end
+    if IsValid(HUD.Avatar) then HUD.Avatar:Remove() end
 end)
