@@ -819,7 +819,27 @@ local function ApplyQTabSizing()
                     tab._2007RPBaseTall + scale * 2)
             end
         end
-        if IsValid(sheet.tabScroller) then sheet.tabScroller:InvalidateLayout(true) end
+        local scroller = sheet.tabScroller
+        if IsValid(scroller) then
+            if not scroller._2007RPLayoutWrapped then
+                local originalLayout = scroller.PerformLayout
+                scroller.PerformLayout = function(self, ...)
+                    if isfunction(originalLayout) then originalLayout(self, ...) end
+                    for _, item in ipairs(sheet:GetItems() or {}) do
+                        local tab = istable(item) and item.Tab or nil
+                        if IsValid(tab) and tab._2007RPBaseSize then
+                            local label = isfunction(tab.GetText) and tab:GetText() or ""
+                            surface.SetFont("DermaDefault")
+                            local textWide = surface.GetTextSize(tostring(label))
+                            tab:SetSize(math.max(tab._2007RPBaseWide, textWide + 34) + scale * 5,
+                                tab._2007RPBaseTall + scale * 2)
+                        end
+                    end
+                end
+                scroller._2007RPLayoutWrapped = true
+            end
+            scroller:InvalidateLayout(true)
+        end
     end
 
     local function FindSheets(panel, depth)
