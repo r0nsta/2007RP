@@ -55,34 +55,38 @@ end
 
 local function FilterPropTables()
     if not spawnmenu then return end
-    if isfunction(spawnmenu.GetPropTable) then
-        local stock = spawnmenu.GetPropTable()
-        if istable(stock) and next(stock) == nil and isfunction(spawnmenu.PopulateFromEngineTextFiles) then
-            spawnmenu.PopulateFromEngineTextFiles()
-        end
+    if isfunction(spawnmenu.PopulateFromEngineTextFiles) then
+        local stock = isfunction(spawnmenu.GetPropTable) and spawnmenu.GetPropTable() or nil
+        if istable(stock) and next(stock) == nil then spawnmenu.PopulateFromEngineTextFiles() end
     end
-
-    -- Addon spawnlists may be registered after the native menu is created.
-    -- Filter at registration time as well as pruning already-populated tables.
-    if isfunction(spawnmenu.AddPropCategory) and not spawnmenu._2007RPAddPropCategoryWrapped then
-        local originalAddPropCategory = spawnmenu.AddPropCategory
-        spawnmenu.AddPropCategory = function(filename, name, contents, icon, id, parentid, needsapp)
-            if not PROP_ALLOWLIST[name or ""] then return end
-            return originalAddPropCategory(filename, name, contents, icon, id, parentid, needsapp)
-        end
-        spawnmenu._2007RPAddPropCategoryWrapped = true
-    end
-
+    -- Keep approved leaves and only the parent folders needed to reach them.
     local sources = {
         isfunction(spawnmenu.GetPropTable) and spawnmenu.GetPropTable() or nil,
         isfunction(spawnmenu.GetCustomPropTable) and spawnmenu.GetCustomPropTable() or nil
     }
     for _, source in ipairs(sources) do
         if istable(source) then
-            for filename, category in pairs(source) do
-                if not istable(category) or not PROP_ALLOWLIST[category.name or ""] then
-                    source[filename] = nil
+            local byID, keep = {}, {}
+            for key, category in pairs(source) do
+                if istable(category) then
+                    local id = tostring(category.id or key)
+                    byID[id] = category
+                    if PROP_ALLOWLIST[tostring(category.name or "")] then keep[id] = true end
                 end
+            end
+            for id in pairs(table.Copy(keep)) do
+                local current, visited = byID[id], {}
+                while current and current.parentid ~= nil do
+                    local parentID = tostring(current.parentid)
+                    if visited[parentID] then break end
+                    visited[parentID] = true
+                    keep[parentID] = true
+                    current = byID[parentID]
+                end
+            end
+            for key, category in pairs(source) do
+                local id = istable(category) and tostring(category.id or key) or nil
+                if not id or not keep[id] then source[key] = nil end
             end
         end
     end
@@ -279,9 +283,8 @@ local function BuildJobs()
         local button = vgui.Create("DButton", card)
         button:SetSize(112, 28)
         button:SetText(RequiresVote(job, LocalPlayer()) and "Request Vote" or "Become")
-        local can, reason = CanApply(job, LocalPlayer())
-        button:SetEnabled(can)
-        if not can then button:SetTooltip(reason) end
+        -- Always dispatch the native DarkRP command; the server validates eligibility.
+        button:SetEnabled(true)
         button:SetPos(0, 27)
         card.PerformLayout = function(self, w)
             detail:SetWide(math.max(160, w - 145))
@@ -477,28 +480,11 @@ local function SaveTabSelection()
     end
 end
 
-local function HideStockToolPane(spawnMenu)
-    if not IsValid(spawnMenu) or not isfunction(spawnMenu.GetToolMenu) then return end
-    local toolMenu = spawnMenu:GetToolMenu()
-    if IsValid(toolMenu) then toolMenu:SetVisible(false) end
-
-    -- Use the native SpawnMenu's own divider arrangement, removing the stock
-    -- Tools pane while allowing the original CreationMenu to fill the frame.
-    if IsValid(spawnMenu.HorizontalDivider) and IsValid(spawnMenu.CreateMenu) then
-        spawnMenu.HorizontalDivider:SetRight(nil)
-        spawnMenu.HorizontalDivider:SetLeft(nil)
-        spawnMenu.CreateMenu:SetParent(spawnMenu.HorizontalDivider)
-        spawnMenu.CreateMenu:Dock(FILL)
-    end
-    if IsValid(spawnMenu.ToolToggle) then spawnMenu.ToolToggle:SetVisible(false) end
-end
-
 hook.Remove("PreReloadToolsMenu", "2007RP_NativeMenu_Register")
 hook.Add("PreReloadToolsMenu", "2007RP_NativeMenu_Register", RegisterNativeTabs)
 
 hook.Remove("SpawnMenuCreated", "2007RP_NativeMenu_Configure")
 hook.Add("SpawnMenuCreated", "2007RP_NativeMenu_Configure", function(spawnMenu)
-    HideStockToolPane(spawnMenu)
     timer.Simple(0, SaveTabSelection)
 end)
 
@@ -531,32 +517,9 @@ hook.Add("PlayerBindPress", "2007RP_NativeMenu_F4", function(_, bind, pressed)
         return
     end
 
-    if bind ~= "gm_showspare2" or not pressed then return end
-    if not IsValid(g_SpawnMenu) then
-        RunConsoleCommand("spawnmenu_reload")
-        timer.Simple(0.2, function()
-            if IsValid(g_SpawnMenu) then
-                OPEN_SOURCE = "f4"
-                g_SpawnMenu:Open()
-                local remembered = cookie.GetString("2007rp_last_menu_tab", "")
-                local target = remembered ~= "" and remembered or JOBS_TAB
-                if not spawnmenu.GetCreationTabs()[target] then target = JOBS_TAB end
-                if spawnmenu.GetCreationTabs()[target] then spawnmenu.SwitchCreationTab(target) end
-            end
-        end)
-        return true
-    end
-    if g_SpawnMenu:IsVisible() then
-        g_SpawnMenu:Close()
-    else
-        OPEN_SOURCE = "f4"
-        g_SpawnMenu:Open()
-        local remembered = cookie.GetString("2007rp_last_menu_tab", "")
-        local target = remembered ~= "" and remembered or JOBS_TAB
-        if not spawnmenu.GetCreationTabs()[target] then target = JOBS_TAB end
-        if spawnmenu.GetCreationTabs()[target] then spawnmenu.SwitchCreationTab(target) end
-    end
-    return true
+    -- Q-only test phase: suppress DarkRP's legacy F4 bind entirely.
+    if bind == "gm_showspare2" then return true end
+
 end)
 
 -- Reapply filtering and tab registration after spawnmenu_reload / language refresh.
@@ -567,4 +530,4 @@ hook.Add("OnReloaded", "2007RP_NativeMenu_Reload", function()
     end)
 end)
 
-print("[2007RP] Native Q-menu extension loaded; original SpawnMenu frame and Spawnlists browser retained.")
+print("[2007RP] Native Q-menu extension loaded; Q-only mode active.")
