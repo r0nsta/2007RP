@@ -477,6 +477,7 @@ local function BuildJobs()
     local nextRosterRefresh = 0
     local rosterTitle, rosterCount
     local function RefreshRoster(entry)
+    local job = entry.data
     roster:Clear()
     rosterTitle = vgui.Create("DLabel", roster)
     rosterTitle:SetPos(14, 14) rosterTitle:SetFont("DermaDefaultBold") rosterTitle:SetTextColor(C.text)
@@ -486,7 +487,7 @@ local function BuildJobs()
     local capacity = maximum == 0 and "Unlimited" or (maximum >= 1 and tostring(math.floor(maximum)) or tostring(math.ceil(maximum * player.GetCount())))
     local capLabel = vgui.Create("DLabel", roster)
     capLabel:SetPos(14, 54) capLabel:SetFont("DermaDefaultBold") capLabel:SetTextColor(C.orange)
-    capLabel:SetText("CAPACITY  " .. team.NumPlayers(entry.team) .. " / " .. capacity) capLabel:SizeToContents()
+    capLabel:SetText("CAPACITY  " .. (isnumber(entry.team) and team.NumPlayers(entry.team) or 0) .. " / " .. capacity) capLabel:SizeToContents()
     for _, ply in ipairs(player.GetAll()) do
         if IsValid(ply) and ply:Team() == entry.team then members[#members + 1] = ply end
     end
@@ -553,7 +554,7 @@ local function BuildJobs()
         elseif phase == "opening" then
             progress = math.min(1, progress + FrameTime() * 2.6)
             local eased = 1 - (1 - progress) * (1 - progress)
-            info:SetAlpha(255 * eased) modelPanel:SetAlpha(255 * eased)
+            info:SetAlpha(255 * eased) modelPanel:SetAlpha(255 * eased) roster:SetAlpha(255 * eased)
             self:SetTall(math.floor(Lerp(eased, 66, 440)))
             if progress >= 1 then self:SetTall(440) info:SetAlpha(255) modelPanel:SetAlpha(255) roster:SetAlpha(255) phase = "idle" end
         end
