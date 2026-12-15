@@ -102,26 +102,23 @@ end
 local function DrawPortrait(x, y, w, h, ply)
     if not IsValid(ply) then return end
 
-    -- Render the real player entity, not a static ClientsideModel. This keeps
-    -- the live bone pose, sequence, gestures and weapon attachment.
+    -- Render the live player entity so its current animation and weapon pose
+    -- are retained. Explicit bone setup avoids an empty portrait viewport.
+    ply:SetupBones()
     local mins, maxs = ply:GetRenderBounds()
     local height = math.max(maxs.z - mins.z, 64)
-    local focus = ply:GetPos() + Vector(0, 0, mins.z + height * 0.78)
+    local focus = ply:GetPos() + Vector(0, 0, mins.z + height * 0.76)
     local forward = ply:GetForward()
-    local distance = math.max(height * 0.72, 52)
+    local distance = math.max(height * 0.95, 72)
     local cameraPos = focus + forward * distance
     local cameraAng = (focus - cameraPos):Angle()
 
-    cam.Start3D(cameraPos, cameraAng, 34, x, y, w, h, 1, 4096)
+    cam.Start3D(cameraPos, cameraAng, 38, x, y, w, h, 1, 4096)
         render.SuppressEngineLighting(true)
         render.SetLightingOrigin(ply:GetPos())
         render.ResetModelLighting(0.9, 0.9, 0.9)
         render.SetColorModulation(1, 1, 1)
         ply:DrawModel()
-
-        local weapon = ply:GetActiveWeapon()
-        if IsValid(weapon) then weapon:DrawModel() end
-
         render.SuppressEngineLighting(false)
     cam.End3D()
 end
@@ -143,11 +140,11 @@ local function PaintHUD()
 
     local sw, sh = ScrW(), ScrH()
     local scale = math.Clamp(sw / 1920, 0.78, 1.15)
-    local x, y = 12 * scale, sh - 174 * scale
-    local w, h = 370 * scale, 144 * scale
-    local gap = 4 * scale
-    local portraitW, portraitH = 142 * scale, 176 * scale
-    local portraitX, portraitY = x + w + gap, sh - portraitH - 10 * scale
+    local x, y = 8 * scale, sh - 132 * scale
+    local w, h = 310 * scale, 122 * scale
+    local gap = 5 * scale
+    local portraitW, portraitH = 128 * scale, 150 * scale
+    local portraitX, portraitY = x + w + gap, sh - portraitH - 8 * scale
 
     local money = GetDarkRPVar(ply, "money", 0)
     local salary = GetDarkRPVar(ply, "salary", 0)
@@ -188,24 +185,25 @@ local function PaintHUD()
         HUD.Avatar:PaintManual()
     end
 
-    local left = x + 76 * scale
-    local right = x + w - 18 * scale
+    local left = x + 72 * scale
+    local right = x + w - 12 * scale
 
-    draw.SimpleText(FormatMoney(money), "2007RP.HUD.Money", left, y + 8 * scale, COL.white, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
-    draw.SimpleText(tostring(rpName), "2007RP.HUD.Label", left, y + 39 * scale, COL.muted, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
-    draw.SimpleText(jobName, "2007RP.HUD.Job", left, y + 58 * scale, COL.white, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+    draw.SimpleText(FormatMoney(money), "2007RP.HUD.Money", left, y + 6 * scale, COL.white, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+    draw.SimpleText(tostring(rpName), "2007RP.HUD.Label", left, y + 33 * scale, COL.muted, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+    draw.SimpleText(jobName, "2007RP.HUD.Job", left, y + 49 * scale, COL.white, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
 
-    draw.SimpleText("SALARY", "2007RP.HUD.Label", left, y + 91 * scale, COL.muted, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
-    draw.SimpleText(FormatMoney(salary) .. " / payday", "2007RP.HUD.Value", right, y + 89 * scale, COL.green, TEXT_ALIGN_RIGHT, TEXT_ALIGN_TOP)
+    draw.SimpleText("SALARY", "2007RP.HUD.Label", left, y + 78 * scale, COL.muted, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+    draw.SimpleText(FormatMoney(salary) .. " / payday", "2007RP.HUD.Value", right, y + 76 * scale, COL.green, TEXT_ALIGN_RIGHT, TEXT_ALIGN_TOP)
 
-    draw.SimpleText("HEALTH", "2007RP.HUD.Label", left, y + 119 * scale, COL.white, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-    DrawBar(left + 79 * scale, y + 111 * scale, w - 119 * scale, 20 * scale,
+    local barX = left + 57 * scale
+    local barW = math.max(40 * scale, right - barX)
+    draw.SimpleText("HP", "2007RP.HUD.Label", left, y + 101 * scale, COL.white, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+    DrawBar(barX, y + 91 * scale, barW, 20 * scale,
         HUD.Health / maxHealth, COL.health, math.floor(ply:Health()) .. "/" .. math.floor(maxHealth))
 
     if targetArmour > 0 then
-        draw.SimpleText("ARMOUR", "2007RP.HUD.Label", left, y + 137 * scale, COL.muted, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-        DrawBar(left + 79 * scale, y + 131 * scale, w - 119 * scale, 10 * scale,
-            HUD.Armour / 100, COL.armour)
+        draw.SimpleText("AP", "2007RP.HUD.Label", left, y + 115 * scale, COL.muted, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+        DrawBar(barX, y + 110 * scale, barW, 9 * scale, HUD.Armour / 100, COL.armour)
     end
 
     DrawPortrait(portraitX, portraitY, portraitW, portraitH, ply)
