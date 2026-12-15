@@ -124,7 +124,9 @@ local function CanSeeCategory(category, ply)
 end
 
 local function IsAllowedForJob(item, ply)
-    if not istable(item) or not istable(item.allowed) then return true end
+    if not istable(item) or item.allowed == nil then return true end
+    if isnumber(item.allowed) then return item.allowed == ply:Team() end
+    if not istable(item.allowed) then return true end
     return table.HasValue(item.allowed, ply:Team())
 end
 
@@ -139,9 +141,15 @@ local function GetJobs()
             if CanSeeCategory(category, LocalPlayer()) then
                 for _, job in pairs(category.members or {}) do
                     if istable(job) and job.command and not seen[job] then
-                        job._2007Category = category.name or "Other"
-                        output[#output + 1] = job
-                        seen[job] = true
+                        local adminLevel = tonumber(job.admin) or 0
+                        local canApply = adminLevel <= 0 or
+                            (adminLevel == 1 and IsAdmin(LocalPlayer())) or
+                            (adminLevel >= 2 and IsValid(LocalPlayer()) and LocalPlayer():IsSuperAdmin())
+                        if canApply then
+                            job._2007Category = category.name or "Other"
+                            output[#output + 1] = job
+                            seen[job] = true
+                        end
                     end
                 end
             end
@@ -151,8 +159,14 @@ local function GetJobs()
     if #output == 0 and istable(RPExtraTeams) then
         for _, job in pairs(RPExtraTeams) do
             if istable(job) and job.command and not seen[job] then
-                output[#output + 1] = job
-                seen[job] = true
+                local adminLevel = tonumber(job.admin) or 0
+                local canApply = adminLevel <= 0 or
+                    (adminLevel == 1 and IsAdmin(LocalPlayer())) or
+                    (adminLevel >= 2 and IsValid(LocalPlayer()) and LocalPlayer():IsSuperAdmin())
+                if canApply then
+                    output[#output + 1] = job
+                    seen[job] = true
+                end
             end
         end
     end
@@ -190,13 +204,17 @@ local function BuildJobCard(parent, job)
     detail:SetFont("DermaDefault")
     detail:SetTextColor(C.muted)
     detail:SetWrap(true)
-    detail:SetText((job.description or "No description provided.") ..
+    detail:SetText(tostring(job.description or "No description provided.") ..
         "\nSalary: $" .. string.Comma(tonumber(job.salary) or 0) ..
         ((job.vote and "\nRequires a vote." or "")))
 
     local become = vgui.Create("DButton", card)
     become:SetSize(112, 30)
-    become:AnchorTo(nil, TOP_RIGHT, 0, 24, 12)
+    become:SetPos(0, 25)
+    card.PerformLayout = function(self, w, h)
+        detail:SetWide(math.max(180, w - 150))
+        become:SetPos(w - 124, 25)
+    end
     become:SetText("Become")
     become:SetFont("DermaDefaultBold")
     become:SetTextColor(C.text)
@@ -234,6 +252,15 @@ end
 local function GetPropCategories()
     local found = {}
     if not spawnmenu then return found end
+
+    -- The replacement Q menu may be the first thing to request the engine
+    -- spawnlists, so populate the stock table if it has not been loaded yet.
+    if isfunction(spawnmenu.GetPropTable) then
+        local current = spawnmenu.GetPropTable()
+        if (not istable(current) or next(current) == nil) and isfunction(spawnmenu.PopulateFromEngineTextFiles) then
+            spawnmenu.PopulateFromEngineTextFiles()
+        end
+    end
 
     local sources = {
         isfunction(spawnmenu.GetPropTable) and spawnmenu.GetPropTable() or {},
@@ -388,7 +415,11 @@ local function BuildEntityCard(parent, item, categoryName)
 
     local buy = vgui.Create("DButton", card)
     buy:SetSize(112, 30)
-    buy:AnchorTo(nil, TOP_RIGHT, 0, 24, 12)
+    buy:SetPos(0, 24)
+    card.PerformLayout = function(self, w, h)
+        detail:SetWide(math.max(180, w - 150))
+        buy:SetPos(w - 124, 24)
+    end
     buy:SetText("Purchase")
     buy:SetTextColor(C.text)
     buy.Paint = function(self, w, h)
@@ -488,7 +519,11 @@ local function BuildAdmin(parent)
 
     local open = vgui.Create("DButton", card)
     open:SetSize(150, 30)
-    open:AnchorTo(nil, TOP_RIGHT, 0, 34, 12)
+    open:SetPos(0, 34)
+    card.PerformLayout = function(self, w, h)
+        detail:SetWide(math.max(180, w - 180))
+        open:SetPos(w - 164, 34)
+    end
     open:SetText("Open ULX Menu")
     open:SetTextColor(C.text)
     open.Paint = function(self, w, h)
@@ -535,7 +570,6 @@ function MENU:SelectTab(tabID, userSelected)
     for id, button in pairs(self.TabButtons) do
         if IsValid(button) then
             button:SetTextColor(id == tabID and C.orange or C.text)
-            button:SetColor(id == tabID and C.orange or C.text)
         end
     end
 end
