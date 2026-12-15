@@ -870,7 +870,8 @@ local function PruneSpawnlistBrowseUI()
     if not IsValid(g_SpawnMenu) or not isfunction(g_SpawnMenu.GetCreationMenu) then return end
     local creation = g_SpawnMenu:GetCreationMenu()
     if not IsValid(creation) then return end
-    local function ReadPanelText(panel)
+
+    local function PanelLabel(panel)
         if not IsValid(panel) then return "" end
         if isfunction(panel.GetText) then
             local ok, value = pcall(panel.GetText, panel)
@@ -878,7 +879,9 @@ local function PruneSpawnlistBrowseUI()
         end
         if isfunction(panel.GetLabel) then
             local ok, label = pcall(panel.GetLabel, panel)
-            if ok and IsValid(label) and isfunction(label.GetText) then return string.Trim(string.lower(tostring(label:GetText() or ""))) end
+            if ok and IsValid(label) and isfunction(label.GetText) then
+                return string.Trim(string.lower(tostring(label:GetText() or "")))
+            end
         end
         for _, child in ipairs(panel:GetChildren()) do
             if IsValid(child) and child:GetClassName() == "DLabel" then
@@ -888,18 +891,38 @@ local function PruneSpawnlistBrowseUI()
         end
         return ""
     end
+
+    local function HasTree(panel, depth)
+        if not IsValid(panel) or depth > 5 then return false end
+        for _, child in ipairs(panel:GetChildren()) do
+            if IsValid(child) then
+                local class = child:GetClassName()
+                if string.find(class, "Tree", 1, true) then return true end
+                if HasTree(child, depth + 1) then return true end
+            end
+        end
+        return false
+    end
+
     local function Walk(panel)
         if not IsValid(panel) then return end
-        for _, child in ipairs(table.Copy(panel:GetChildren())) do
+        local children = table.Copy(panel:GetChildren())
+        local spawnlistContainer = HasTree(panel, 1)
+        for _, child in ipairs(children) do
             if not IsValid(child) then continue end
             local class = child:GetClassName()
-            local label = ReadPanelText(child)
-            local isTreeNode = string.find(class, "Tree", 1, true) ~= nil
-            if isTreeNode and (label == "browse" or label == "addons" or label == "games") then child:Remove()
-            elseif class == "DTextEntry" or class == "DSearchEntry" or class == "DSearchBox" then child:Remove()
-            else Walk(child) end
+            local label = PanelLabel(child)
+            if string.find(class, "Tree", 1, true) and
+                (label == "browse" or label == "addons" or label == "games") then
+                child:Remove()
+            elseif spawnlistContainer and (class == "DTextEntry" or class == "DSearchEntry" or class == "DSearchBox") then
+                child:Remove()
+            else
+                Walk(child)
+            end
         end
     end
+
     Walk(creation)
 end
 
