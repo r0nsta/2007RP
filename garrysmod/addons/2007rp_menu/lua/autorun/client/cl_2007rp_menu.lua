@@ -805,9 +805,10 @@ local function ApplyQTabSizing()
     if not IsValid(scroller) then return end
 
     local scale = GetTabScale()
-    local function ResizeTabs(panel)
-        if not IsValid(panel) then return end
-        for _, tab in ipairs(panel:GetChildren()) do
+    local function ResizeTabs()
+        local items = isfunction(creation.GetItems) and creation:GetItems() or {}
+        for _, item in ipairs(items) do
+            local tab = istable(item) and item.Tab or nil
             if IsValid(tab) and isfunction(tab.GetText) and isfunction(tab.SetSize) then
                 if not tab._2007RPBaseSize then
                     tab._2007RPBaseWide, tab._2007RPBaseTall = tab:GetSize()
@@ -826,11 +827,11 @@ local function ApplyQTabSizing()
         local originalLayout = scroller.PerformLayout
         scroller.PerformLayout = function(self, ...)
             if isfunction(originalLayout) then originalLayout(self, ...) end
-            ResizeTabs(self)
+            ResizeTabs()
         end
         scroller._2007RPLayoutWrapped = true
     end
-    ResizeTabs(scroller)
+    ResizeTabs()
     scroller:InvalidateLayout(true)
 end
 
