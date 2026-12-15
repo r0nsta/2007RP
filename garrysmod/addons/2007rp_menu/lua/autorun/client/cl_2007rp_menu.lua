@@ -53,7 +53,8 @@ local function IsAdmin(ply)
     if ply:IsSuperAdmin() or ply:IsAdmin() then return true end
     if isfunction(ply.GetUserGroup) then
         local ok, group = pcall(ply.GetUserGroup, ply)
-        if ok and (group == "superadmin" or group == "admin") then return true end
+        group = ok and string.lower(tostring(group or "")) or ""
+        if group == "superadmin" or group == "admin" then return true end
     end
     return false
 end
@@ -860,6 +861,7 @@ end
 -- Client-side third-person camera. The key is captured in the Settings panel
 -- and handled here, avoiding the protected "bind" console command.
 local thirdPersonEnabled = cookie.GetNumber("2007rp_thirdperson_enabled", 0) == 1
+local playerFOV = cookie.GetNumber("2007rp_player_fov", 90)
 local thirdPersonKeyCode = cookie.GetNumber("2007rp_thirdperson_keycode", KEY_F6)
 hook.Remove("PlayerButtonDown", "2007RP_ThirdPersonKey")
 hook.Add("PlayerButtonDown", "2007RP_ThirdPersonKey", function(ply, button)
@@ -872,7 +874,12 @@ end)
 
 hook.Remove("CalcView", "2007RP_ThirdPersonCamera")
 hook.Add("CalcView", "2007RP_ThirdPersonCamera", function(ply, origin, angles, fov)
-    if not thirdPersonEnabled or ply ~= LocalPlayer() or not IsValid(ply) or not ply:Alive() or ply:InVehicle() then return end
+    if ply ~= LocalPlayer() or not IsValid(ply) then return end
+    local targetFOV = math.Clamp(playerFOV or fov, 75, 110)
+    if not thirdPersonEnabled or not ply:Alive() or ply:InVehicle() then
+        if targetFOV ~= fov then return { fov = targetFOV } end
+        return
+    end
     local distance = 120
     local desired = origin - angles:Forward() * distance + angles:Right() * 12 + Vector(0, 0, 8)
     local trace = util.TraceHull({
@@ -886,7 +893,7 @@ hook.Add("CalcView", "2007RP_ThirdPersonCamera", function(ply, origin, angles, f
     return {
         origin = trace.HitPos,
         angles = angles,
-        fov = fov,
+        fov = targetFOV,
         drawviewer = true
     }
 end)
@@ -920,14 +927,13 @@ local function BuildSettings()
     title:SetText("Interface and view")
     title:SizeToContents()
 
-    AddSlider("Player FOV", 75, 110, 0, GetConVar("fov_desired"):GetInt(), function(value)
-        local convar = GetConVar("fov_desired")
-        if convar then convar:SetInt(math.Round(value)) end
+    AddSlider("Player FOV", 75, 110, 0, playerFOV, function(value)
+        playerFOV = math.Clamp(math.Round(value), 75, 110)
+        cookie.Set("2007rp_player_fov", tostring(playerFOV))
     end)
 
     AddSlider("Viewmodel FOV", 54, 90, 0, GetConVar("viewmodel_fov"):GetInt(), function(value)
-        local convar = GetConVar("viewmodel_fov")
-        if convar then convar:SetInt(math.Round(value)) end
+        RunConsoleCommand("viewmodel_fov", tostring(math.Round(value)))
     end)
 
     local function AddToggle(labelText, command, defaultValue)
@@ -1032,7 +1038,7 @@ local function BuildAdmin()
     card.PerformLayout = function(self, w) button:SetPos(w - 140, 25) end
     button.DoClick = function()
         if IsAdmin(LocalPlayer()) then
-            LocalPlayer():ConCommand("ulx menu\n")
+            LocalPlayer():ConCommand("xgui\n")
         end
     end
     return pnl
