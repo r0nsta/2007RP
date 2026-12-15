@@ -200,7 +200,7 @@ local function PaintHUD()
 
     draw.SimpleText("HEALTH", "2007RP.HUD.Label", left, y + 119 * scale, COL.white, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
     DrawBar(left + 79 * scale, y + 111 * scale, w - 119 * scale, 20 * scale,
-        HUD.Health / maxHealth, COL.health, math.floor(ply:Health()) .. "/" .. math.floor(maxHealth)
+        HUD.Health / maxHealth, COL.health, math.floor(ply:Health()) .. "/" .. math.floor(maxHealth))
 
     if targetArmour > 0 then
         draw.SimpleText("ARMOUR", "2007RP.HUD.Label", left, y + 137 * scale, COL.muted, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
