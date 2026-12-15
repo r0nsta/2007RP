@@ -452,10 +452,10 @@ local function BuildJobs()
             label:SetText(tostring(currentCategory))
         end
 
-        local row = Card(pnl, 66)
+        local row = Card(pnl, 88)
         local selectButton = vgui.Create("DButton", row)
         selectButton:Dock(FILL)
-        selectButton:DockMargin(8, 7, 8, 7)
+        selectButton:DockMargin(7, 6, 7, 6)
         selectButton:SetText("")
         selectButton.Paint = function(self, w, h)
             local isSelected = selected == entry
@@ -463,18 +463,41 @@ local function BuildJobs()
             surface.DrawRect(0, 0, w, h)
             surface.SetDrawColor(isSelected and C.orange or C.border)
             surface.DrawOutlinedRect(0, 0, w, h, 1)
-            draw.SimpleText(tostring(job.name or "Unnamed job"), "DermaDefaultBold", 12, 10, C.text, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
-            local summary = string.gsub(tostring(job.description or "No description provided."), "[\r\n]+", " ")
-            draw.SimpleText(summary, "DermaDefault", 12, 32, C.muted, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
-            draw.SimpleText("$" .. string.Comma(tonumber(job.salary) or 0), "DermaDefaultBold", w - 12, 10, C.green, TEXT_ALIGN_RIGHT, TEXT_ALIGN_TOP)
         end
+
+        local rowTitle = vgui.Create("DLabel", row)
+        rowTitle:SetPos(18, 11)
+        rowTitle:SetFont("DermaDefaultBold")
+        rowTitle:SetTextColor(C.text)
+        rowTitle:SetText(tostring(job.name or "Unnamed job"))
+        rowTitle:SizeToContents()
+        rowTitle:SetMouseInputEnabled(false)
+
+        local salary = vgui.Create("DLabel", row)
+        salary:SetFont("DermaDefaultBold")
+        salary:SetTextColor(C.green)
+        salary:SetText("$" .. string.Comma(tonumber(job.salary) or 0) .. " / payday")
+        salary:SizeToContents()
+        salary:SetMouseInputEnabled(false)
+
+        local summary = vgui.Create("DLabel", row)
+        summary:SetPos(18, 34)
+        summary:SetFont("DermaDefault")
+        summary:SetTextColor(C.muted)
+        summary:SetWrap(true)
+        summary:SetAutoStretchVertical(true)
+        summary:SetText(tostring(job.description or "No description provided."))
+        summary:SetMouseInputEnabled(false)
+
+        row.PerformLayout = function(self, w, h)
+            salary:SetPos(w - salary:GetWide() - 18, 11)
+            rowTitle:SetWide(math.max(120, w - salary:GetWide() - 52))
+            summary:SetPos(18, 34)
+            summary:SetWide(math.max(120, w - 40))
+        end
+
         selectButton.DoClick = function()
             UpdatePreview(entry)
-            for _, child in ipairs(pnl:GetChildren()) do
-                if IsValid(child) and child:GetClassName() == "DPanel" and child ~= previewCard then
-                    child:InvalidateLayout(true)
-                end
-            end
         end
     end
 
