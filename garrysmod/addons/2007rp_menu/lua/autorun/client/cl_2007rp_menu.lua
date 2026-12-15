@@ -428,111 +428,91 @@ end
 local function BuildJobs()
     local pnl = Panel()
     Header(pnl, "Jobs", "Browse available professions and preview your character before applying.")
-
     local jobs = GetJobs()
-    if #jobs == 0 then
-        Notice(pnl, "No jobs found", "DarkRP has not exposed any job definitions yet.")
-        return pnl
-    end
+    if #jobs == 0 then Notice(pnl, "No jobs found", "DarkRP has not exposed any job definitions yet.") return pnl end
 
     local selected = jobs[1]
-    local previewCard = Card(pnl, 584)
+    local previewCard = Card(pnl, 390)
     previewCard:DockMargin(8, 6, 8, 10)
-
     local modelPanel = vgui.Create("DModelPanel", previewCard)
-    modelPanel:SetPos(8, 8)
-    modelPanel:SetSize(320, 560)
     modelPanel:SetMouseInputEnabled(true)
     modelPanel:SetKeyboardInputEnabled(false)
 
-    local previewTitle = vgui.Create("DLabel", previewCard)
-    previewTitle:SetPos(344, 18)
-    previewTitle:SetFont("DermaLarge")
-    previewTitle:SetTextColor(C.text)
-    previewTitle:SetText("Select a job")
+    local info = vgui.Create("DPanel", previewCard)
+    info.Paint = function(self, w, h)
+        surface.SetDrawColor(44, 44, 44, 255) surface.DrawRect(0, 0, w, h)
+        surface.SetDrawColor(C.orange) surface.DrawRect(0, 0, 3, h)
+    end
+    local title = vgui.Create("DLabel", info)
+    title:SetFont("DermaLarge") title:SetTextColor(C.text)
+    local category = vgui.Create("DLabel", info)
+    category:SetFont("DermaDefaultBold") category:SetTextColor(C.orange)
+    local description = vgui.Create("DLabel", info)
+    description:SetFont("DermaDefault") description:SetTextColor(C.muted)
+    description:SetWrap(true) description:SetAutoStretchVertical(true)
+    local salary = vgui.Create("DLabel", info)
+    salary:SetFont("DermaLarge") salary:SetTextColor(C.green)
+    local apply = vgui.Create("DButton", info)
+    apply:SetFont("DermaDefaultBold") apply:SetTall(44)
+    apply.Paint = function(self, w, h)
+        surface.SetDrawColor(self:IsHovered() and Color(235, 145, 55) or C.orange)
+        surface.DrawRect(0, 0, w, h)
+        surface.SetDrawColor(C.border) surface.DrawOutlinedRect(0, 0, w, h, 1)
+    end
 
-    local previewCategory = vgui.Create("DLabel", previewCard)
-    previewCategory:SetPos(346, 58)
-    previewCategory:SetFont("DermaDefaultBold")
-    previewCategory:SetTextColor(C.orange)
-    previewCategory:SetText("")
+    local phase, progress, pending = "idle", 1, nil
+    local function SetPreview(entry)
+        selected = entry
+        local job = entry.data
+        title:SetText(tostring(job.name or "Unnamed job")) title:SizeToContents()
+        category:SetText(string.upper(tostring(entry.category or "Other"))) category:SizeToContents()
+        description:SetText(tostring(job.description or "No description provided."))
+        salary:SetText("$" .. string.Comma(tonumber(job.salary) or 0) .. "  /  PAYDAY")
+        salary:SizeToContents()
+        apply:SetText(RequiresVote(job, LocalPlayer()) and "Request Job Vote" or "Become this Job")
+        SetupInteractiveModel(modelPanel, GetJobModel(job), 1.0)
+    end
 
-    local previewDescription = vgui.Create("DLabel", previewCard)
-    previewDescription:SetPos(346, 92)
-    previewDescription:SetFont("DermaDefault")
-    previewDescription:SetTextColor(C.muted)
-    previewDescription:SetWrap(true)
-    previewDescription:SetAutoStretchVertical(true)
-    previewDescription:SetText("")
-
-    local previewMeta = vgui.Create("DLabel", previewCard)
-    previewMeta:SetPos(346, 430)
-    previewMeta:SetFont("DermaDefaultBold")
-    previewMeta:SetTextColor(C.text)
-    previewMeta:SetText("")
-
-    local applyButton = vgui.Create("DButton", previewCard)
-    applyButton:SetSize(150, 30)
-    applyButton:SetText("Become this Job")
-    applyButton:SetPos(0, 204)
-
-    local previewTransition = false
-    local previewTargetHeight = 584
     previewCard.Think = function(self)
-        if previewTransition then
-            local current = self:GetTall()
-            local nextHeight = Lerp(math.min(FrameTime() * 8, 1), current, previewTargetHeight)
-            self:SetTall(nextHeight)
-            if math.abs(nextHeight - previewTargetHeight) < 2 then
-                self:SetTall(previewTargetHeight)
-                previewTransition = false
+        if phase == "closing" then
+            progress = math.max(0, progress - FrameTime() * 3.8)
+            local eased = progress * progress
+            info:SetAlpha(255 * eased) modelPanel:SetAlpha(255 * eased)
+            self:SetTall(math.floor(Lerp(eased, 66, 390)))
+            if progress <= 0 then
+                if pending then SetPreview(pending) pending = nil end
+                phase = "opening"
             end
+        elseif phase == "opening" then
+            progress = math.min(1, progress + FrameTime() * 3.8)
+            local eased = 1 - (1 - progress) * (1 - progress)
+            info:SetAlpha(255 * eased) modelPanel:SetAlpha(255 * eased)
+            self:SetTall(math.floor(Lerp(eased, 66, 390)))
+            if progress >= 1 then self:SetTall(390) info:SetAlpha(255) modelPanel:SetAlpha(255) phase = "idle" end
         end
     end
 
     local function UpdatePreview(entry)
-        if not entry or selected == entry then return end
-        selected = entry
-        previewTargetHeight = 52
-        previewTransition = true
-        local job = entry.data
-        timer.Simple(0.18, function()
-            if not IsValid(previewCard) then return end
-            local model = GetJobModel(job)
-            previewTitle:SetText(tostring(job.name or "Unnamed job"))
-            previewTitle:SizeToContents()
-            previewCategory:SetText(tostring(entry.category or "Other"))
-            previewCategory:SizeToContents()
-            previewDescription:SetWide(math.max(180, previewCard:GetWide() - 390))
-            previewDescription:SetText(tostring(job.description or "No description provided."))
-            previewMeta:SetText("Salary: $" .. string.Comma(tonumber(job.salary) or 0) ..
-                (RequiresVote(job, LocalPlayer()) and "    •    Vote required" or ""))
-            previewMeta:SizeToContents()
-            applyButton:SetText(RequiresVote(job, LocalPlayer()) and "Request Job Vote" or "Become this Job")
-            SetupInteractiveModel(modelPanel, model, 1.0)
-            previewTargetHeight = 584
-            previewTransition = true
-        end)
+        if not entry or selected == entry or phase ~= "idle" then return end
+        pending = entry progress = 1 phase = "closing"
     end
 
     previewCard.PerformLayout = function(self, w, h)
-        modelPanel:SetSize(320, h - 16)
-        previewTitle:SetWide(math.max(180, w - 390))
-        previewCategory:SetWide(math.max(180, w - 390))
-        previewDescription:SetWide(math.max(180, w - 390))
-        previewDescription:SetPos(346, 92)
-        previewMeta:SetPos(346, h - 62)
-        applyButton:SetPos(w - 166, h - 42)
+        local modelWide = math.min(300, math.max(220, math.floor(w * 0.27)))
+        modelPanel:SetPos(10, 10) modelPanel:SetSize(modelWide, math.max(1, h - 20))
+        info:SetPos(modelWide + 20, 10) info:SetSize(math.max(1, w - modelWide - 30), math.max(1, h - 20))
+        local iw, ih = info:GetSize()
+        title:SetPos(20, 18) title:SetWide(iw - 40)
+        category:SetPos(22, 58) category:SetWide(iw - 44)
+        description:SetPos(22, 96) description:SetSize(iw - 44, math.max(70, ih - 190))
+        salary:SetPos(22, ih - 82)
+        apply:SetPos(20, ih - 58) apply:SetWide(math.min(260, iw - 40))
     end
 
-    applyButton.DoClick = function()
+    apply.DoClick = function()
         if not selected then return end
         local job = selected.data
-        if RequiresVote(job, LocalPlayer()) then
-            RunConsoleCommand("darkrp", "vote" .. tostring(job.command))
-        else
-            RunConsoleCommand("darkrp", tostring(job.command))
-        end
+        RunConsoleCommand("darkrp", (RequiresVote(job, LocalPlayer()) and "vote" or "") .. tostring(job.command))
     end
 
     local currentCategory
@@ -541,68 +521,37 @@ local function BuildJobs()
         if currentCategory ~= entry.category then
             currentCategory = entry.category
             local label = vgui.Create("DLabel", pnl)
-            label:Dock(TOP)
-            label:DockMargin(9, 8, 8, 3)
-            label:SetTall(22)
-            label:SetFont("DermaDefaultBold")
-            label:SetTextColor(C.orange)
-            label:SetText(tostring(currentCategory))
+            label:Dock(TOP) label:DockMargin(9, 8, 8, 3) label:SetTall(22)
+            label:SetFont("DermaDefaultBold") label:SetTextColor(C.orange) label:SetText(tostring(currentCategory))
         end
-
         local row = Card(pnl, 104)
         local selectButton = vgui.Create("DButton", row)
-        selectButton:Dock(FILL)
-        selectButton:DockMargin(7, 6, 7, 6)
-        selectButton:SetText("")
+        selectButton:Dock(FILL) selectButton:DockMargin(7, 6, 7, 6) selectButton:SetText("")
         selectButton.Paint = function(self, w, h)
-            local isSelected = selected == entry
-            surface.SetDrawColor(isSelected and Color(75, 58, 43) or Color(48, 48, 48))
-            surface.DrawRect(0, 0, w, h)
-            surface.SetDrawColor(isSelected and C.orange or C.border)
-            surface.DrawOutlinedRect(0, 0, w, h, 1)
+            local chosen = selected == entry
+            surface.SetDrawColor(chosen and Color(75, 58, 43) or Color(48, 48, 48)) surface.DrawRect(0, 0, w, h)
+            surface.SetDrawColor(chosen and C.orange or C.border) surface.DrawOutlinedRect(0, 0, w, h, 1)
         end
-
-        local headshot = CreateModelThumbnail(row, GetJobModel(job))
-        headshot:SetPos(10, 15)
-
+        local thumb = CreateModelThumbnail(row, GetJobModel(job)) thumb:SetPos(10, 15)
         local rowTitle = vgui.Create("DLabel", row)
-        rowTitle:SetPos(86, 13)
-        rowTitle:SetFont("DermaLarge")
-        rowTitle:SetTextColor(C.text)
-        rowTitle:SetText(tostring(job.name or "Unnamed job"))
-        rowTitle:SizeToContents()
-        rowTitle:SetMouseInputEnabled(false)
-
-        local salary = vgui.Create("DLabel", row)
-        salary:SetFont("DermaDefaultBold")
-        salary:SetTextColor(C.green)
-        salary:SetText("$" .. string.Comma(tonumber(job.salary) or 0) .. " / payday")
-        salary:SizeToContents()
-        salary:SetMouseInputEnabled(false)
-
+        rowTitle:SetPos(86, 10) rowTitle:SetFont("DermaLarge") rowTitle:SetTextColor(C.text)
+        rowTitle:SetText(tostring(job.name or "Unnamed job")) rowTitle:SizeToContents() rowTitle:SetMouseInputEnabled(false)
+        local rowSalary = vgui.Create("DLabel", row)
+        rowSalary:SetFont("DermaDefaultBold") rowSalary:SetTextColor(C.green)
+        rowSalary:SetText("$" .. string.Comma(tonumber(job.salary) or 0) .. " / payday")
+        rowSalary:SizeToContents() rowSalary:SetMouseInputEnabled(false)
         local summary = vgui.Create("DLabel", row)
-        summary:SetPos(18, 34)
-        summary:SetFont("DermaDefault")
-        summary:SetTextColor(C.muted)
-        summary:SetWrap(true)
-        summary:SetAutoStretchVertical(true)
-        summary:SetText(tostring(job.description or "No description provided."))
-        summary:SetMouseInputEnabled(false)
-
-        row.PerformLayout = function(self, w, h)
-            salary:SetPos(w - salary:GetWide() - 18, 11)
-            rowTitle:SetPos(86, 10)
-            rowTitle:SetWide(math.max(120, w - salary:GetWide() - 130))
-            summary:SetPos(86, 43)
+        summary:SetPos(86, 43) summary:SetFont("DermaDefault") summary:SetTextColor(C.muted)
+        summary:SetWrap(true) summary:SetAutoStretchVertical(true)
+        summary:SetText(tostring(job.description or "No description provided.")) summary:SetMouseInputEnabled(false)
+        row.PerformLayout = function(self, w)
+            rowSalary:SetPos(w - rowSalary:GetWide() - 18, 11)
+            rowTitle:SetWide(math.max(120, w - rowSalary:GetWide() - 130))
             summary:SetWide(math.max(120, w - 108))
         end
-
-        selectButton.DoClick = function()
-            UpdatePreview(entry)
-        end
+        selectButton.DoClick = function() UpdatePreview(entry) end
     end
-
-    UpdatePreview(selected)
+    SetPreview(selected)
     return pnl
 end
 
@@ -835,6 +784,10 @@ local function BuildSettings()
     return pnl
 end
 
+local function BuildMisc()
+    return BuildPlaceholder("Misc", "Additional server utilities and quality-of-life options will appear here.")
+end
+
 local function BuildPlaceholder(name, message)
     local pnl = Panel()
     Notice(pnl, name, message)
@@ -970,6 +923,7 @@ local function RegisterNativeTabs()
         return BuildPlaceholder("Casino", "Casino features will be added in a later development phase.")
     end, "icon16/coins.png", 60)
     spawnmenu.AddCreationTab("Misc", BuildMisc, "icon16/application_view_list.png", 70)
+    spawnmenu.AddCreationTab("Settings", BuildSettings, "icon16/cog.png", 75, "Menu preferences")
     spawnmenu.AddCreationTab("Admin", BuildAdmin, "icon16/shield.png", 80, "ULX administration")
 end
 
