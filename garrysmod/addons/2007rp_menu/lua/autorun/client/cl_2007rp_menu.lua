@@ -338,6 +338,68 @@ local function GetJobModel(job)
     return model
 end
 
+local function SetupInteractiveModel(panel, model, scale)
+    if not IsValid(panel) then return end
+    panel:SetModel(isstring(model) and model ~= "" and model or "models/player/kleiner.mdl")
+    panel:SetFOV(32)
+    panel:SetAnimated(true)
+    panel._2007RPYaw = 0
+    panel._2007RPZoom = 1
+    panel._2007RPScale = scale or 1
+
+    panel.LayoutEntity = function(self, ent)
+        if self.bAnimated then self:RunAnimation() end
+        ent:SetAngles(Angle(0, self._2007RPYaw or 0, 0))
+    end
+
+    local function FrameModel(self)
+        local ent = self:GetEntity()
+        if not IsValid(ent) then return end
+        local mins, maxs = ent:GetRenderBounds()
+        local center = (mins + maxs) * 0.5
+        local height = math.max(24, maxs.z - mins.z)
+        local distance = height * 1.15 * (self._2007RPZoom or 1) * (self._2007RPScale or 1)
+        self:SetLookAt(center + Vector(0, 0, height * 0.04))
+        self:SetCamPos(center + Vector(distance, distance * 0.12, height * 0.02))
+    end
+    panel._2007RPFrameModel = FrameModel
+    panel.OnMousePressed = function(self, code)
+        if code == MOUSE_LEFT then
+            self._2007RPDragging = true
+            self._2007RPLastX = gui.MouseX()
+            self:MouseCapture(true)
+        end
+    end
+    panel.OnMouseReleased = function(self, code)
+        if code == MOUSE_LEFT then
+            self._2007RPDragging = false
+            self:MouseCapture(false)
+        end
+    end
+    panel.OnCursorMoved = function(self, x, y)
+        if self._2007RPDragging then
+            local mx = gui.MouseX()
+            self._2007RPYaw = (self._2007RPYaw or 0) + (mx - (self._2007RPLastX or mx)) * 0.65
+            self._2007RPLastX = mx
+        end
+    end
+    panel.OnMouseWheeled = function(self, delta)
+        self._2007RPZoom = math.Clamp((self._2007RPZoom or 1) - delta * 0.08, 0.55, 1.8)
+        if self._2007RPFrameModel then self._2007RPFrameModel(self) end
+        return true
+    end
+    panel._2007RPFrameModel(panel)
+end
+
+local function CreateModelThumbnail(parent, model)
+    local icon = vgui.Create("DModelPanel", parent)
+    icon:SetSize(64, 72)
+    SetupInteractiveModel(icon, model, 1.75)
+    icon:SetMouseInputEnabled(false)
+    icon:SetKeyboardInputEnabled(false)
+    return icon
+end
+
 local function BuildJobs()
     local pnl = Panel()
     Header(pnl, "Jobs", "Browse available professions and preview your character before applying.")
@@ -349,32 +411,29 @@ local function BuildJobs()
     end
 
     local selected = jobs[1]
-    local previewCard = Card(pnl, 244)
+    local previewCard = Card(pnl, 292)
     previewCard:DockMargin(8, 6, 8, 10)
 
     local modelPanel = vgui.Create("DModelPanel", previewCard)
     modelPanel:SetPos(8, 8)
-    modelPanel:SetSize(174, 226)
-    modelPanel:SetFOV(34)
-    modelPanel:SetAnimated(true)
-    modelPanel.LayoutEntity = function(self, ent)
-        if self.bAnimated then self:RunAnimation() end
-    end
+    modelPanel:SetSize(220, 274)
+    modelPanel:SetMouseInputEnabled(true)
+    modelPanel:SetKeyboardInputEnabled(false)
 
     local previewTitle = vgui.Create("DLabel", previewCard)
-    previewTitle:SetPos(194, 12)
+    previewTitle:SetPos(244, 12)
     previewTitle:SetFont("DermaLarge")
     previewTitle:SetTextColor(C.text)
     previewTitle:SetText("Select a job")
 
     local previewCategory = vgui.Create("DLabel", previewCard)
-    previewCategory:SetPos(196, 48)
+    previewCategory:SetPos(246, 48)
     previewCategory:SetFont("DermaDefaultBold")
     previewCategory:SetTextColor(C.orange)
     previewCategory:SetText("")
 
     local previewDescription = vgui.Create("DLabel", previewCard)
-    previewDescription:SetPos(196, 76)
+    previewDescription:SetPos(246, 76)
     previewDescription:SetFont("DermaDefault")
     previewDescription:SetTextColor(C.muted)
     previewDescription:SetWrap(true)
@@ -382,7 +441,7 @@ local function BuildJobs()
     previewDescription:SetText("")
 
     local previewMeta = vgui.Create("DLabel", previewCard)
-    previewMeta:SetPos(196, 174)
+    previewMeta:SetPos(246, 212)
     previewMeta:SetFont("DermaDefaultBold")
     previewMeta:SetTextColor(C.text)
     previewMeta:SetText("")
@@ -400,31 +459,23 @@ local function BuildJobs()
         previewTitle:SizeToContents()
         previewCategory:SetText(tostring(entry.category or "Other"))
         previewCategory:SizeToContents()
-        previewDescription:SetWide(math.max(180, previewCard:GetWide() - 218))
+        previewDescription:SetWide(math.max(180, previewCard:GetWide() - 270))
         previewDescription:SetText(tostring(job.description or "No description provided."))
         previewMeta:SetText("Salary: $" .. string.Comma(tonumber(job.salary) or 0) ..
             (RequiresVote(job, LocalPlayer()) and "    •    Vote required" or ""))
         previewMeta:SizeToContents()
         applyButton:SetText(RequiresVote(job, LocalPlayer()) and "Request Job Vote" or "Become this Job")
 
-        modelPanel:SetModel(model)
-        local ent = modelPanel:GetEntity()
-        if IsValid(ent) then
-            local mn, mx = ent:GetRenderBounds()
-            local size = math.max(math.abs(mn.x) + math.abs(mx.x), math.abs(mn.y) + math.abs(mx.y), math.abs(mn.z) + math.abs(mx.z))
-            local center = (mn + mx) * 0.5
-            modelPanel:SetLookAt(center)
-            modelPanel:SetCamPos(center + Vector(size * 1.15, size * 1.15, size * 0.35))
-        end
+        SetupInteractiveModel(modelPanel, model, 1.0)
     end
 
     previewCard.PerformLayout = function(self, w, h)
-        modelPanel:SetSize(174, h - 16)
-        previewTitle:SetWide(math.max(180, w - 210))
-        previewCategory:SetWide(math.max(180, w - 210))
-        previewDescription:SetWide(math.max(180, w - 218))
-        previewDescription:SetPos(196, 76)
-        previewMeta:SetPos(196, h - 62)
+        modelPanel:SetSize(220, h - 16)
+        previewTitle:SetWide(math.max(180, w - 270))
+        previewCategory:SetWide(math.max(180, w - 270))
+        previewDescription:SetWide(math.max(180, w - 270))
+        previewDescription:SetPos(246, 76)
+        previewMeta:SetPos(246, h - 62)
         applyButton:SetPos(w - 166, h - 42)
     end
 
@@ -452,7 +503,7 @@ local function BuildJobs()
             label:SetText(tostring(currentCategory))
         end
 
-        local row = Card(pnl, 88)
+        local row = Card(pnl, 104)
         local selectButton = vgui.Create("DButton", row)
         selectButton:Dock(FILL)
         selectButton:DockMargin(7, 6, 7, 6)
@@ -465,9 +516,12 @@ local function BuildJobs()
             surface.DrawOutlinedRect(0, 0, w, h, 1)
         end
 
+        local headshot = CreateModelThumbnail(row, GetJobModel(job))
+        headshot:SetPos(10, 15)
+
         local rowTitle = vgui.Create("DLabel", row)
-        rowTitle:SetPos(18, 11)
-        rowTitle:SetFont("DermaDefaultBold")
+        rowTitle:SetPos(86, 13)
+        rowTitle:SetFont("DermaLarge")
         rowTitle:SetTextColor(C.text)
         rowTitle:SetText(tostring(job.name or "Unnamed job"))
         rowTitle:SizeToContents()
@@ -491,9 +545,10 @@ local function BuildJobs()
 
         row.PerformLayout = function(self, w, h)
             salary:SetPos(w - salary:GetWide() - 18, 11)
-            rowTitle:SetWide(math.max(120, w - salary:GetWide() - 52))
-            summary:SetPos(18, 34)
-            summary:SetWide(math.max(120, w - 40))
+            rowTitle:SetPos(86, 10)
+            rowTitle:SetWide(math.max(120, w - salary:GetWide() - 130))
+            summary:SetPos(86, 43)
+            summary:SetWide(math.max(120, w - 108))
         end
 
         selectButton.DoClick = function()
@@ -553,14 +608,77 @@ local function GetEntities()
     return result
 end
 
+local function GetEntityModel(item)
+    if isstring(item.model) and item.model ~= "" then return item.model end
+    if isstring(item.Model) and item.Model ~= "" then return item.Model end
+    return "models/props_junk/cardboard_box004a.mdl"
+end
+
 local function BuildEntities()
     local pnl = Panel()
-    Header(pnl, "Entities", "Items available to your current job. The server makes the final permission decision.")
+    Header(pnl, "Entities", "Browse items available to your current job. Select an item to preview it.")
     local entities = GetEntities()
     if #entities == 0 then
         Notice(pnl, "No job entities available", "There are no DarkRP custom entities listed for your current job.")
         return pnl
     end
+
+    local selected = entities[1]
+    local previewCard = Card(pnl, 258)
+    local modelPanel = vgui.Create("DModelPanel", previewCard)
+    modelPanel:SetPos(8, 8)
+    modelPanel:SetSize(190, 240)
+    modelPanel:SetMouseInputEnabled(true)
+    modelPanel:SetKeyboardInputEnabled(false)
+
+    local title = vgui.Create("DLabel", previewCard)
+    title:SetPos(210, 14)
+    title:SetFont("DermaLarge")
+    title:SetTextColor(C.text)
+    title:SetText("Select an entity")
+
+    local category = vgui.Create("DLabel", previewCard)
+    category:SetPos(212, 52)
+    category:SetFont("DermaDefaultBold")
+    category:SetTextColor(C.orange)
+
+    local detail = vgui.Create("DLabel", previewCard)
+    detail:SetPos(212, 84)
+    detail:SetFont("DermaDefault")
+    detail:SetTextColor(C.muted)
+    detail:SetWrap(true)
+    detail:SetAutoStretchVertical(true)
+
+    local purchase = vgui.Create("DButton", previewCard)
+    purchase:SetSize(150, 32)
+    purchase:SetText("Purchase")
+    previewCard.PerformLayout = function(self, w, h)
+        modelPanel:SetSize(190, h - 16)
+        title:SetWide(math.max(180, w - 230))
+        category:SetWide(math.max(180, w - 230))
+        detail:SetWide(math.max(180, w - 230))
+        purchase:SetPos(w - 166, h - 44)
+    end
+
+    local function UpdateEntity(entry)
+        selected = entry
+        local item = entry.data
+        SetupInteractiveModel(modelPanel, GetEntityModel(item), 1.0)
+        title:SetText(tostring(item.name or item.ent or "DarkRP entity"))
+        title:SizeToContents()
+        category:SetText(tostring(entry.category or "Other"))
+        category:SizeToContents()
+        detail:SetText("Price: $" .. string.Comma(tonumber(item.price) or 0) ..
+            "\nLimit: " .. tostring(item.max or "Unlimited"))
+        purchase:SetText("Purchase  $" .. string.Comma(tonumber(item.price) or 0))
+    end
+
+    purchase.DoClick = function()
+        if selected and isstring(selected.data.cmd) and selected.data.cmd ~= "" then
+            RunConsoleCommand("darkrp", selected.data.cmd)
+        end
+    end
+
     local current
     for _, entry in ipairs(entities) do
         local item = entry.data
@@ -568,37 +686,38 @@ local function BuildEntities()
             current = entry.category
             local label = vgui.Create("DLabel", pnl)
             label:Dock(TOP)
-            label:DockMargin(9, 8, 8, 2)
-            label:SetTall(22)
+            label:DockMargin(9, 8, 8, 3)
+            label:SetTall(24)
             label:SetFont("DermaDefaultBold")
             label:SetTextColor(C.orange)
             label:SetText(current)
         end
-        local card = Card(pnl, 64)
-        local title = vgui.Create("DLabel", card)
-        title:SetPos(10, 8)
-        title:SetSize(360, 20)
-        title:SetFont("DermaDefaultBold")
-        title:SetTextColor(C.text)
-        title:SetText(item.name or item.ent or "DarkRP entity")
-        local detail = vgui.Create("DLabel", card)
-        detail:SetPos(10, 31)
-        detail:SetSize(360, 20)
-        detail:SetTextColor(C.muted)
-        detail:SetText("$" .. string.Comma(tonumber(item.price) or 0) .. "  |  Limit: " .. tostring(item.max or "unlimited"))
-        local buy = vgui.Create("DButton", card)
-        buy:SetSize(112, 28)
-        buy:SetText("Purchase")
-        buy:SetPos(0, 18)
+        local card = Card(pnl, 96)
+        local thumb = CreateModelThumbnail(card, GetEntityModel(item))
+        thumb:SetPos(10, 12)
+        local itemTitle = vgui.Create("DLabel", card)
+        itemTitle:SetPos(88, 13)
+        itemTitle:SetFont("DermaLarge")
+        itemTitle:SetTextColor(C.text)
+        itemTitle:SetText(tostring(item.name or item.ent or "DarkRP entity"))
+        itemTitle:SizeToContents()
+        local itemDetail = vgui.Create("DLabel", card)
+        itemDetail:SetPos(88, 52)
+        itemDetail:SetFont("DermaDefault")
+        itemDetail:SetTextColor(C.muted)
+        itemDetail:SetText("$" .. string.Comma(tonumber(item.price) or 0) .. "  |  Limit: " .. tostring(item.max or "Unlimited"))
+        itemDetail:SizeToContents()
+        local select = vgui.Create("DButton", card)
+        select:SetSize(112, 32)
+        select:SetText("Preview")
         card.PerformLayout = function(self, w)
-            title:SetWide(math.max(150, w - 140))
-            detail:SetWide(math.max(150, w - 140))
-            buy:SetPos(w - 122, 18)
+            itemTitle:SetWide(math.max(120, w - 230))
+            itemDetail:SetWide(math.max(120, w - 230))
+            select:SetPos(w - 122, 32)
         end
-        buy.DoClick = function()
-            if isstring(item.cmd) and item.cmd ~= "" then RunConsoleCommand("darkrp", item.cmd) end
-        end
+        select.DoClick = function() UpdateEntity(entry) end
     end
+    UpdateEntity(selected)
     return pnl
 end
 
