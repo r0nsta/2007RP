@@ -825,14 +825,15 @@ local function ApplyQTabSizing()
                 local originalLayout = scroller.PerformLayout
                 scroller.PerformLayout = function(self, ...)
                     if isfunction(originalLayout) then originalLayout(self, ...) end
+                    local currentScale = GetTabScale()
                     for _, item in ipairs(sheet:GetItems() or {}) do
                         local tab = istable(item) and item.Tab or nil
                         if IsValid(tab) and tab._2007RPBaseSize then
                             local label = isfunction(tab.GetText) and tab:GetText() or ""
                             surface.SetFont("DermaDefault")
                             local textWide = surface.GetTextSize(tostring(label))
-                            tab:SetSize(math.max(tab._2007RPBaseWide, textWide + 34) + scale * 5,
-                                tab._2007RPBaseTall + scale * 2)
+                            tab:SetSize(math.max(tab._2007RPBaseWide, textWide + 34) + currentScale * 5,
+                                tab._2007RPBaseTall + currentScale * 2)
                         end
                     end
                 end
