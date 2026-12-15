@@ -194,10 +194,11 @@ local function PaintHUD()
     -- Scale the whole HUD up slightly while keeping a consistent corner anchor.
     local scale = math.Clamp(sw / 1920, 0.78, 1.15) * 1.1
     local x = 2 * scale
-    local w, h = 341 * scale, 134 * scale
+    local w, h = 390 * scale, 154 * scale
     local y = sh - h - 2 * scale
-    local portraitW, portraitH = 141 * scale, 165 * scale
-    local portraitX, portraitY = x + w, sh - portraitH - 2 * scale
+    local portraitW, portraitH = 155 * scale, 165 * scale
+    local portraitGap = 10 * scale
+    local portraitX, portraitY = x + w + portraitGap, sh - portraitH - 2 * scale
 
     local money = GetDarkRPVar(ply, "money", 0)
     local salary = GetDarkRPVar(ply, "salary", 0)
@@ -220,8 +221,8 @@ local function PaintHUD()
     draw.RoundedBoxEx(5, x, y, 3 * scale, h, COL.orange, true, false, true, false)
     draw.RoundedBox(4, x + 4 * scale, y + 4 * scale, w - 8 * scale, h - 8 * scale, COL.inner)
 
-    local avatarSize = 48 * scale
-    local avatarX, avatarY = x + 16 * scale, y + 16 * scale
+    local avatarSize = 66 * scale
+    local avatarX, avatarY = x + 15 * scale, y + 12 * scale
     if not IsValid(HUD.Avatar) then
         HUD.Avatar = vgui.Create("AvatarImage")
         HUD.Avatar:SetSize(avatarSize, avatarSize)
@@ -238,25 +239,27 @@ local function PaintHUD()
         HUD.Avatar:PaintManual()
     end
 
-    local left = x + 72 * scale
-    local right = x + w - 12 * scale
+    local infoLeft = x + 94 * scale
+    local right = x + w - 14 * scale
+    local labelLeft = x + 15 * scale
 
-    draw.SimpleText(FormatMoney(money), "2007RP.HUD.Money", left, y + 6 * scale, COL.white, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
-    draw.SimpleText(tostring(rpName), "2007RP.HUD.Label", left, y + 33 * scale, COL.muted, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
-    draw.SimpleText(jobName, "2007RP.HUD.Job", left, y + 49 * scale, COL.white, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+    draw.SimpleText(FormatMoney(money), "2007RP.HUD.Money", infoLeft, y + 7 * scale, COL.white, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+    draw.SimpleText(tostring(rpName), "2007RP.HUD.Label", infoLeft, y + 35 * scale, COL.muted, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+    draw.SimpleText(jobName, "2007RP.HUD.Job", infoLeft, y + 52 * scale, COL.white, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
 
-    draw.SimpleText("SALARY", "2007RP.HUD.Label", left, y + 75 * scale, COL.muted, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
-    draw.SimpleText(FormatMoney(salary) .. " / payday", "2007RP.HUD.Value", right, y + 73 * scale, COL.green, TEXT_ALIGN_RIGHT, TEXT_ALIGN_TOP)
+    -- Labels sit below the larger Steam avatar; values align in the information column.
+    draw.SimpleText("SALARY", "2007RP.HUD.Label", labelLeft, y + 91 * scale, COL.muted, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+    draw.SimpleText(FormatMoney(salary) .. " / payday", "2007RP.HUD.Value", right, y + 91 * scale, COL.green, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
 
-    local barX = left + 57 * scale
+    draw.SimpleText("HP", "2007RP.HUD.Label", labelLeft, y + 125 * scale, COL.white, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+    local barX = infoLeft
     local barW = math.max(40 * scale, right - barX)
-    draw.SimpleText("HP", "2007RP.HUD.Label", left, y + 105 * scale, COL.white, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-    DrawBar(barX, y + 96 * scale, barW, 18 * scale,
+    DrawBar(barX, y + 116 * scale, barW, 19 * scale,
         HUD.Health / maxHealth, COL.health, math.floor(ply:Health()) .. "/" .. math.floor(maxHealth))
 
     if targetArmour > 0 then
-        draw.SimpleText("AP", "2007RP.HUD.Label", left, y + 119 * scale, COL.muted, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-        DrawBar(barX, y + 115 * scale, barW, 8 * scale, HUD.Armour / 100, COL.armour)
+        draw.RoundedBox(2, barX, y + 139 * scale, barW, 4 * scale, COL.track)
+        draw.RoundedBox(2, barX, y + 139 * scale, barW * (HUD.Armour / 100), 4 * scale, COL.armour)
     end
 
     DrawPortrait(portraitX, portraitY, portraitW, portraitH, ply)
