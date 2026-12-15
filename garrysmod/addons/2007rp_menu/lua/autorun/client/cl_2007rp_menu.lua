@@ -152,10 +152,11 @@ local function GetJobs()
 
     local categories = DarkRP.getCategories and DarkRP.getCategories()
     local output, seen = {}, {}
-    local hasJobCategories = istable(categories) and istable(categories.jobs) and next(categories.jobs) ~= nil
+    local hasJobMembers = false
 
-    if hasJobCategories then
+    if istable(categories) and istable(categories.jobs) then
         for _, category in pairs(categories.jobs) do
+            if istable(category.members) and next(category.members) ~= nil then hasJobMembers = true end
             if CanSeeCategory(category, LocalPlayer()) then
                 for _, job in pairs(category.members or {}) do
                     if istable(job) and job.command and not seen[job] then
@@ -174,7 +175,7 @@ local function GetJobs()
         end
     end
 
-    if not hasJobCategories and istable(RPExtraTeams) then
+    if not hasJobMembers and istable(RPExtraTeams) then
         for _, job in pairs(RPExtraTeams) do
             if istable(job) and job.command and not seen[job] then
                 local adminLevel = tonumber(job.admin) or 0
@@ -462,9 +463,10 @@ local function GetDarkRPEntities()
     if not DarkRP then return result end
 
     local categories = DarkRP.getCategories and DarkRP.getCategories()
-    local hasEntityCategories = istable(categories) and istable(categories.entities) and next(categories.entities) ~= nil
-    if hasEntityCategories then
+    local hasEntityMembers = false
+    if istable(categories) and istable(categories.entities) then
         for _, category in pairs(categories.entities) do
+            if istable(category.members) and next(category.members) ~= nil then hasEntityMembers = true end
             if CanSeeCategory(category, ply) then
                 for _, item in pairs(category.members or {}) do
                     if istable(item) and item.cmd and IsAllowedForJob(item, ply) and not seen[item] then
@@ -476,7 +478,7 @@ local function GetDarkRPEntities()
         end
     end
 
-    if not hasEntityCategories and istable(DarkRPEntities) then
+    if not hasEntityMembers and istable(DarkRPEntities) then
         for _, item in pairs(DarkRPEntities) do
             if istable(item) and item.cmd and IsAllowedForJob(item, ply) and not seen[item] then
                 result[#result + 1] = { item = item, category = item.category or "Other" }
