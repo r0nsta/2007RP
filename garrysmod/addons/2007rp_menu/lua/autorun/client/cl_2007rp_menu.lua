@@ -50,10 +50,10 @@ local C = {
 
 local function IsAdmin(ply)
     if not IsValid(ply) then return false end
-    if ply:IsAdmin() or ply:IsSuperAdmin() then return true end
-    if isfunction(ply.query) then
-        local ok, allowed = pcall(ply.query, ply, "ulx menu")
-        if ok and allowed == true then return true end
+    if ply:IsSuperAdmin() or ply:IsAdmin() then return true end
+    if isfunction(ply.GetUserGroup) then
+        local ok, group = pcall(ply.GetUserGroup, ply)
+        if ok and (group == "superadmin" or group == "admin") then return true end
     end
     return false
 end
@@ -857,12 +857,17 @@ local function ApplyQTabSizing()
 end
 
 
--- Client-side third-person camera. The toggle command can be bound from Settings.
+-- Client-side third-person camera. The key is captured in the Settings panel
+-- and handled here, avoiding the protected "bind" console command.
 local thirdPersonEnabled = cookie.GetNumber("2007rp_thirdperson_enabled", 0) == 1
-concommand.Remove("2007rp_toggle_thirdperson")
-concommand.Add("2007rp_toggle_thirdperson", function()
-    thirdPersonEnabled = not thirdPersonEnabled
-    cookie.Set("2007rp_thirdperson_enabled", thirdPersonEnabled and "1" or "0")
+local thirdPersonKeyCode = cookie.GetNumber("2007rp_thirdperson_keycode", KEY_F6)
+hook.Remove("PlayerButtonDown", "2007RP_ThirdPersonKey")
+hook.Add("PlayerButtonDown", "2007RP_ThirdPersonKey", function(ply, button)
+    if ply ~= LocalPlayer() or gui.IsGameUIVisible() then return end
+    if button == thirdPersonKeyCode then
+        thirdPersonEnabled = not thirdPersonEnabled
+        cookie.Set("2007rp_thirdperson_enabled", thirdPersonEnabled and "1" or "0")
+    end
 end)
 
 hook.Remove("CalcView", "2007RP_ThirdPersonCamera")
@@ -890,7 +895,7 @@ local function BuildSettings()
     local pnl = Panel()
     Header(pnl, "Settings", "Personalise your 2007RP experience.")
 
-    local card = Card(pnl, 560)
+    local card = Card(pnl, 470)
     card:DockMargin(8, 12, 8, 8)
 
     local function AddSlider(text, min, max, decimals, initial, callback)
@@ -915,20 +920,14 @@ local function BuildSettings()
     title:SetText("Interface and view")
     title:SizeToContents()
 
-    AddSlider("Q menu tab size", 0, 20, 0, GetTabScale(), function(value)
-        local size = math.Round(math.Clamp(value, 0, 20))
-        cookie.Set("2007rp_q_tab_scale", tostring(size))
-        timer.Simple(0, ApplyQTabSizing)
-        timer.Simple(0.1, ApplyQTabSizing)
-        timer.Simple(0.5, ApplyQTabSizing)
-    end)
-
     AddSlider("Player FOV", 75, 110, 0, GetConVar("fov_desired"):GetInt(), function(value)
-        RunConsoleCommand("fov_desired", tostring(math.Round(value)))
+        local convar = GetConVar("fov_desired")
+        if convar then convar:SetInt(math.Round(value)) end
     end)
 
     AddSlider("Viewmodel FOV", 54, 90, 0, GetConVar("viewmodel_fov"):GetInt(), function(value)
-        RunConsoleCommand("viewmodel_fov", tostring(math.Round(value)))
+        local convar = GetConVar("viewmodel_fov")
+        if convar then convar:SetInt(math.Round(value)) end
     end)
 
     local function AddToggle(labelText, command, defaultValue)
@@ -973,36 +972,27 @@ local function BuildSettings()
     bindLabel:DockMargin(16, 10, 12, 2)
     bindLabel:SetFont("DermaDefault")
     bindLabel:SetTextColor(C.muted)
-    bindLabel:SetText("Toggle key (enter a key such as F6, then press Apply)")
+    bindLabel:SetText("Third-person toggle key")
     bindLabel:SizeToContents()
 
-    local bindRow = vgui.Create("DPanel", card)
-    bindRow:Dock(TOP)
-    bindRow:DockMargin(12, 4, 12, 8)
-    bindRow:SetTall(30)
-    bindRow.Paint = nil
-
-    local bindEntry = vgui.Create("DTextEntry", bindRow)
-    bindEntry:Dock(FILL)
-    bindEntry:SetUpdateOnType(true)
-    bindEntry:SetPlaceholderText("F6")
-    local savedBind = cookie.GetString("2007rp_thirdperson_bind", "F6")
-    bindEntry:SetText(savedBind)
-
-    local applyBind = vgui.Create("DButton", bindRow)
-    applyBind:Dock(RIGHT)
-    applyBind:DockMargin(6, 0, 0, 0)
-    applyBind:SetWide(86)
-    applyBind:SetText("Apply")
-    applyBind.DoClick = function()
-        local key = string.Trim(bindEntry:GetValue() or ""):lower()
-        if not string.match(key, "^[a-z0-9]+$") then
-            notification.AddLegacy("Enter a valid key name, e.g. F6 or K.", NOTIFY_ERROR, 3)
-            return
-        end
-        RunConsoleCommand("bind", key, "2007rp_toggle_thirdperson")
-        cookie.Set("2007rp_thirdperson_bind", key:upper())
-        notification.AddLegacy("Third-person toggle bound to " .. key:upper(), NOTIFY_GENERIC, 3)
+    local bindButton = vgui.Create("DButton", card)
+    bindButton:Dock(TOP)
+    bindButton:DockMargin(12, 4, 12, 8)
+    bindButton:SetTall(30)
+    local savedKey = cookie.GetNumber("2007rp_thirdperson_keycode", KEY_F6)
+    bindButton:SetText("Bound key: " .. (input.GetKeyName(savedKey) or "F6") .. "  |  Click, then press a key")
+    bindButton.DoClick = function(self)
+        self:SetText("Press any key...")
+        self:RequestFocus()
+        self:SetKeyboardInputEnabled(true)
+        self._2007RPCapturing = true
+    end
+    bindButton.OnKeyCodePressed = function(self, keyCode)
+        if not self._2007RPCapturing then return end
+        self._2007RPCapturing = false
+        cookie.Set("2007rp_thirdperson_keycode", tostring(keyCode))
+        self:SetText("Bound key: " .. (input.GetKeyName(keyCode) or tostring(keyCode)) .. "  |  Click to change")
+        self:KillFocus()
     end
 
     return pnl
@@ -1024,7 +1014,7 @@ local function BuildAdmin()
     local pnl = Panel()
     Header(pnl, "Admin", "Administrative tools provided by the server permission system.")
     if not IsAdmin(LocalPlayer()) then
-        Notice(pnl, "Access unavailable", "Your account is not authorised for the admin tab.")
+        Notice(pnl, "Access unavailable", "ULX admin permissions have not been detected on this client yet. Reconnect after your server assigns the superadmin group.")
         return pnl
     end
     local card = Card(pnl, 82)
@@ -1040,7 +1030,9 @@ local function BuildAdmin()
     button:SetPos(0, 25)
     card.PerformLayout = function(self, w) button:SetPos(w - 140, 25) end
     button.DoClick = function()
-        if IsAdmin(LocalPlayer()) then RunConsoleCommand("ulx", "menu") end
+        if IsAdmin(LocalPlayer()) then
+            LocalPlayer():ConCommand("ulx menu\n")
+        end
     end
     return pnl
 end
@@ -1190,10 +1182,6 @@ local function SaveTabSelection()
         if istable(sheet) and IsValid(sheet.Tab) and not sheet.Tab._2007RPWrapped then
             local tab = sheet.Tab
             local tabName = name
-            if tabName == "Admin" and not IsAdmin(LocalPlayer()) then
-                if isfunction(tab.SetEnabled) then tab:SetEnabled(false) end
-                if isfunction(tab.SetTextColor) then tab:SetTextColor(C.muted) end
-            end
             local original = tab.DoClick
             tab.DoClick = function(self, ...)
                 if isfunction(original) then original(self, ...) end
