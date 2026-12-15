@@ -762,10 +762,14 @@ local function ApplyQTabSizing()
             for _, sheet in pairs(self:GetCreationTabs() or {}) do
                 local tab = istable(sheet) and sheet.Tab or nil
                 if IsValid(tab) then
-                    local w, h = tab:GetSize()
-                    local x, y = tab:GetPos()
-                    tab:SetSize(w + (LargerTabsEnabled() and 14 or 0), h + (LargerTabsEnabled() and 8 or 0))
-                    tab:SetPos(x, y - (LargerTabsEnabled() and 3 or 0))
+                    if not tab._2007RPBaseSize then
+                        tab._2007RPBaseWide, tab._2007RPBaseTall = tab:GetSize()
+                        tab._2007RPBaseX, tab._2007RPBaseY = tab:GetPos()
+                        tab._2007RPBaseSize = true
+                    end
+                    local extra = LargerTabsEnabled() and 14 or 0
+                    tab:SetSize(tab._2007RPBaseWide + extra, tab._2007RPBaseTall + (LargerTabsEnabled() and 8 or 0))
+                    tab:SetPos(tab._2007RPBaseX, tab._2007RPBaseY - (LargerTabsEnabled() and 3 or 0))
                 end
             end
         end
@@ -774,8 +778,13 @@ local function ApplyQTabSizing()
     for _, sheet in pairs(creation:GetCreationTabs() or {}) do
         local tab = istable(sheet) and sheet.Tab or nil
         if IsValid(tab) then
-            local w, h = tab:GetSize()
-            tab:SetSize(math.max(w, larger and 94 or 0), h + (larger and 8 or 0))
+            if not tab._2007RPBaseSize then
+                tab._2007RPBaseWide, tab._2007RPBaseTall = tab:GetSize()
+                tab._2007RPBaseX, tab._2007RPBaseY = tab:GetPos()
+                tab._2007RPBaseSize = true
+            end
+            tab:SetSize(math.max(tab._2007RPBaseWide, larger and 94 or 0) + (larger and 14 or 0),
+                tab._2007RPBaseTall + (larger and 8 or 0))
         end
     end
 end
