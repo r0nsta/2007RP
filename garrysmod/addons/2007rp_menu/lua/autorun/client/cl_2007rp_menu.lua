@@ -796,42 +796,42 @@ end
 local function ApplyQTabSizing()
     if not IsValid(g_SpawnMenu) or not isfunction(g_SpawnMenu.GetCreationMenu) then return end
     local creation = g_SpawnMenu:GetCreationMenu()
-    if not IsValid(creation) or not isfunction(creation.GetCreationTabs) then return end
-    local amount = GetTabScale()
-    for _, sheet in pairs(creation:GetCreationTabs() or {}) do
-        local tab = istable(sheet) and sheet.Tab or nil
-        if IsValid(tab) then
-            if not tab._2007RPBaseSize then
-                tab._2007RPBaseWide, tab._2007RPBaseTall = tab:GetSize()
-                tab._2007RPBaseSize = true
+    if not IsValid(creation) then return end
+
+    -- CreationMenu derives from DPropertySheet. Its actual tab buttons live
+    -- under tabScroller; the registry returned by spawnmenu.GetCreationTabs()
+    -- contains factories, not live VGUI tab panels.
+    local scroller = creation.tabScroller
+    if not IsValid(scroller) then return end
+
+    local scale = GetTabScale()
+    local function ResizeTabs(panel)
+        if not IsValid(panel) then return end
+        for _, tab in ipairs(panel:GetChildren()) do
+            if IsValid(tab) and isfunction(tab.GetText) and isfunction(tab.SetSize) then
+                if not tab._2007RPBaseSize then
+                    tab._2007RPBaseWide, tab._2007RPBaseTall = tab:GetSize()
+                    tab._2007RPBaseSize = true
+                end
+                local label = tab:GetText() or ""
+                surface.SetFont("DermaDefault")
+                local textWide = surface.GetTextSize(tostring(label))
+                tab:SetSize(math.max(tab._2007RPBaseWide, textWide + 30) + scale * 3,
+                    tab._2007RPBaseTall + scale)
             end
-            local label = isfunction(tab.GetText) and tab:GetText() or ""
-            surface.SetFont("DermaDefault")
-            local textWide = surface.GetTextSize(tostring(label))
-            tab:SetSize(math.max(tab._2007RPBaseWide, textWide + 34) + amount * 3,
-                tab._2007RPBaseTall + amount)
         end
     end
-    local sheet = creation.GetPropertySheet and creation:GetPropertySheet() or creation
-    local scroller = IsValid(sheet) and sheet.tabScroller or nil
-    if IsValid(scroller) and not scroller._2007RPLayoutWrapped then
+
+    if not scroller._2007RPLayoutWrapped then
         local originalLayout = scroller.PerformLayout
         scroller.PerformLayout = function(self, ...)
             if isfunction(originalLayout) then originalLayout(self, ...) end
-            local scale = GetTabScale()
-            for _, tab in ipairs(self:GetChildren()) do
-                if IsValid(tab) and tab._2007RPBaseSize then
-                    local label = isfunction(tab.GetText) and tab:GetText() or ""
-                    surface.SetFont("DermaDefault")
-                    local textWide = surface.GetTextSize(tostring(label))
-                    tab:SetSize(math.max(tab._2007RPBaseWide, textWide + 34) + scale * 3,
-                        tab._2007RPBaseTall + scale)
-                end
-            end
+            ResizeTabs(self)
         end
         scroller._2007RPLayoutWrapped = true
     end
-    if IsValid(scroller) then scroller:InvalidateLayout(true) end
+    ResizeTabs(scroller)
+    scroller:InvalidateLayout(true)
 end
 
 local function BuildSettings()
@@ -965,21 +965,10 @@ local function RegisterNativeTabs()
         if isfunction(originalFactory) then
             tabs[PROPS_TAB].Function = function(...)
                 local content = originalFactory(...)
-                if IsValid(content) then
-                    if IsValid(content.OldSpawnlists) then content.OldSpawnlists:Remove() end
-                    local sidebar = content.ContentNavBar
-                    if IsValid(sidebar) then
-                        if IsValid(sidebar.Search) then sidebar.Search:Remove() end
-                        if IsValid(sidebar.Toolbox) then sidebar.Toolbox:Remove() end
-                        if IsValid(sidebar.SaveNotification) then sidebar.SaveNotification:Remove() end
-                        if IsValid(sidebar.Tree) then
-                            for _, node in ipairs(sidebar.Tree:GetNodes() or {}) do
-                                local label = string.lower(string.Trim(tostring(node:GetText() or "")))
-                                if label == "browse" or label == "#spawnmenu.category.browse" then node:Remove() end
-                            end
-                        end
-                    end
-                    content:InvalidateLayout(true)
+                if IsValid(content) and IsValid(content.OldSpawnlists) then
+                    -- This is the native root for saved spawnlists; keep it.
+                    -- Rename Browse to Props instead of deleting its tree.
+                    content.OldSpawnlists:SetText("Props")
                 end
                 return content
             end
