@@ -322,7 +322,8 @@ local function CanApply(job, ply)
         if ok and arrested then return false, "You cannot change jobs while arrested" end
     end
     local maximum = tonumber(job.max) or 0
-    local count = isnumber(job.team) and team.NumPlayers(job.team) or 0
+    local resolvedTeam = ResolveJobTeam(job, nil)
+    local count = isnumber(resolvedTeam) and team.NumPlayers(resolvedTeam) or 0
     if maximum > 0 then
         if maximum % 1 == 0 and count >= maximum then return false, "This job is full" end
         if maximum % 1 ~= 0 and player.GetCount() > 0 and (count + 1) / player.GetCount() > maximum then
@@ -473,7 +474,51 @@ local function BuildJobs()
     end
 
     local phase, progress, pending, holdUntil = "idle", 1, nil, 0
+    local nextRosterRefresh = 0
     local rosterTitle, rosterCount
+    local function RefreshRoster(entry)
+    roster:Clear()
+    rosterTitle = vgui.Create("DLabel", roster)
+    rosterTitle:SetPos(14, 14) rosterTitle:SetFont("DermaDefaultBold") rosterTitle:SetTextColor(C.text)
+    rosterTitle:SetText("ON THIS JOB") rosterTitle:SizeToContents()
+    local members = {}
+    local maximum = tonumber(job.max) or 0
+    local capacity = maximum == 0 and "Unlimited" or (maximum >= 1 and tostring(math.floor(maximum)) or tostring(math.ceil(maximum * player.GetCount())))
+    local capLabel = vgui.Create("DLabel", roster)
+    capLabel:SetPos(14, 54) capLabel:SetFont("DermaDefaultBold") capLabel:SetTextColor(C.orange)
+    capLabel:SetText("CAPACITY  " .. team.NumPlayers(entry.team) .. " / " .. capacity) capLabel:SizeToContents()
+    for _, ply in ipairs(player.GetAll()) do
+        if IsValid(ply) and ply:Team() == entry.team then members[#members + 1] = ply end
+    end
+    table.sort(members, function(x, y) return string.lower(x:Nick()) < string.lower(y:Nick()) end)
+    rosterCount = vgui.Create("DLabel", roster)
+    rosterCount:SetPos(14, 36) rosterCount:SetFont("DermaDefault") rosterCount:SetTextColor(C.green)
+    rosterCount:SetText(#members .. " online") rosterCount:SizeToContents()
+    capLabel:SetText("CAPACITY  " .. #members .. " / " .. capacity) capLabel:SizeToContents()
+    local y = 84
+    if #members == 0 then
+        local empty = vgui.Create("DLabel", roster)
+        empty:SetPos(14, y) empty:SetFont("DermaDefault") empty:SetTextColor(C.muted)
+        empty:SetText("Nobody is currently working this job.") empty:SizeToContents()
+    else
+        for _, member in ipairs(members) do
+            local row = vgui.Create("DButton", roster)
+            row:SetPos(10, y) row:SetSize(math.max(1, roster:GetWide() - 20), 30) row:SetText("")
+            row.Paint = function(self, w, h)
+                surface.SetDrawColor(self:IsHovered() and Color(66, 66, 66) or Color(46, 46, 46)) surface.DrawRect(0, 0, w, h)
+                draw.SimpleText(IsValid(member) and member:Nick() or "Player left", "DermaDefaultBold", 9, h / 2, C.text, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+                draw.SimpleText("PROFILE >", "DermaDefault", w - 8, h / 2, C.orange, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+            end
+            row.DoClick = function()
+                if not IsValid(member) then return end
+                local id64 = member:SteamID64()
+                if isstring(id64) and id64 ~= "" and id64 ~= "0" then gui.OpenURL("https://steamcommunity.com/profiles/" .. id64) end
+            end
+            y = y + 34
+        end
+    end
+    end
+
     local function SetPreview(entry)
         selected = entry
         local job = entry.data
@@ -484,49 +529,14 @@ local function BuildJobs()
         salary:SizeToContents()
         apply:SetText(RequiresVote(job, LocalPlayer()) and "Request Job Vote" or "Become this Job")
         SetupInteractiveModel(modelPanel, GetJobModel(job), 1.0)
-        roster:Clear()
-        rosterTitle = vgui.Create("DLabel", roster)
-        rosterTitle:SetPos(14, 14) rosterTitle:SetFont("DermaDefaultBold") rosterTitle:SetTextColor(C.text)
-        rosterTitle:SetText("ON THIS JOB") rosterTitle:SizeToContents()
-        local members = {}
-        local maximum = tonumber(job.max) or 0
-        local capacity = maximum == 0 and "Unlimited" or (maximum >= 1 and tostring(math.floor(maximum)) or tostring(math.ceil(maximum * player.GetCount())))
-        local capLabel = vgui.Create("DLabel", roster)
-        capLabel:SetPos(14, 54) capLabel:SetFont("DermaDefaultBold") capLabel:SetTextColor(C.orange)
-        capLabel:SetText("CAPACITY  " .. team.NumPlayers(entry.team) .. " / " .. capacity) capLabel:SizeToContents()
-        for _, ply in ipairs(player.GetAll()) do
-            if IsValid(ply) and ply:Team() == entry.team then members[#members + 1] = ply end
-        end
-        table.sort(members, function(x, y) return string.lower(x:Nick()) < string.lower(y:Nick()) end)
-        rosterCount = vgui.Create("DLabel", roster)
-        rosterCount:SetPos(14, 36) rosterCount:SetFont("DermaDefault") rosterCount:SetTextColor(C.green)
-        rosterCount:SetText(#members .. " online") rosterCount:SizeToContents()
-        capLabel:SetText("CAPACITY  " .. #members .. " / " .. capacity) capLabel:SizeToContents()
-        local y = 84
-        if #members == 0 then
-            local empty = vgui.Create("DLabel", roster)
-            empty:SetPos(14, y) empty:SetFont("DermaDefault") empty:SetTextColor(C.muted)
-            empty:SetText("Nobody is currently working this job.") empty:SizeToContents()
-        else
-            for _, member in ipairs(members) do
-                local row = vgui.Create("DButton", roster)
-                row:SetPos(10, y) row:SetSize(math.max(1, roster:GetWide() - 20), 30) row:SetText("")
-                row.Paint = function(self, w, h)
-                    surface.SetDrawColor(self:IsHovered() and Color(66, 66, 66) or Color(46, 46, 46)) surface.DrawRect(0, 0, w, h)
-                    draw.SimpleText(IsValid(member) and member:Nick() or "Player left", "DermaDefaultBold", 9, h / 2, C.text, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-                    draw.SimpleText("PROFILE >", "DermaDefault", w - 8, h / 2, C.orange, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
-                end
-                row.DoClick = function()
-                    if not IsValid(member) then return end
-                    local id64 = member:SteamID64()
-                    if isstring(id64) and id64 ~= "" and id64 ~= "0" then gui.OpenURL("https://steamcommunity.com/profiles/" .. id64) end
-                end
-                y = y + 34
-            end
-        end
+        RefreshRoster(entry)
     end
 
     previewCard.Think = function(self)
+        if phase == "idle" and CurTime() >= nextRosterRefresh then
+            nextRosterRefresh = CurTime() + 2
+            if selected then RefreshRoster(selected) end
+        end
         if phase == "closing" then
             progress = math.max(0, progress - FrameTime() * 2.6)
             local eased = progress * progress
