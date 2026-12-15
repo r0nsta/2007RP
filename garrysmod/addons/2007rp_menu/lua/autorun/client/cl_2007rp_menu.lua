@@ -562,7 +562,7 @@ local function SaveTabSelection()
             local tab = sheet.Tab
             local tabName = name
             if tabName == "2007RP Admin" and not IsAdmin(LocalPlayer()) then
-                tab:SetEnabled(false)
+                if isfunction(tab.SetEnabled) then tab:SetEnabled(false) end
                 if isfunction(tab.SetTextColor) then tab:SetTextColor(C.muted) end
             end
             local original = tab.DoClick
