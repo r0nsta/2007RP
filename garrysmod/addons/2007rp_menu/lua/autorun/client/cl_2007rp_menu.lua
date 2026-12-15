@@ -22,16 +22,16 @@ local CUSTOM_TABS = {
     "2007RP Admin"
 }
 
-local PROP_ALLOWLIST = {
+local PROP_ALLOWED_PATHS = {
     ["Construction Props"] = true,
     ["Comic Props"] = true,
-    ["Plastic"] = true,
-    ["Basic"] = true,
-    ["Gears"] = true,
-    ["Half-Life 2: Props"] = true,
-    ["Combine"] = true,
-    ["Items and Weapons"] = true,
-    ["Counter-Strike: Source: Map Props"] = true
+    ["Builder > Basic"] = true,
+    ["Builder > Plastic"] = true,
+    ["Builder > Gears"] = true,
+    ["Half-Life 2 > Props"] = true,
+    ["Half-Life 2 > Combine"] = true,
+    ["Half-Life 2 > Items and Weapons"] = true,
+    ["Counter-Strike: Source > Map Props"] = true
 }
 
 local C = {
@@ -55,15 +55,11 @@ end
 
 local function FilterPropTables()
     if not spawnmenu then return end
-    if isfunction(spawnmenu.PopulateFromEngineTextFiles) then
-        local stock = isfunction(spawnmenu.GetPropTable) and spawnmenu.GetPropTable() or nil
-        if istable(stock) and next(stock) == nil then spawnmenu.PopulateFromEngineTextFiles() end
-    end
-    -- Keep approved leaves and only the parent folders needed to reach them.
     local sources = {
-        isfunction(spawnmenu.GetPropTable) and spawnmenu.GetPropTable() or nil,
-        isfunction(spawnmenu.GetCustomPropTable) and spawnmenu.GetCustomPropTable() or nil
+        spawnmenu.GetPropTable and spawnmenu.GetPropTable() or nil,
+        spawnmenu.GetCustomPropTable and spawnmenu.GetCustomPropTable() or nil
     }
+
     for _, source in pairs(sources) do
         if istable(source) then
             local byID, keep = {}, {}
@@ -71,19 +67,43 @@ local function FilterPropTables()
                 if istable(category) then
                     local id = tostring(category.id or key)
                     byID[id] = category
-                    if PROP_ALLOWLIST[tostring(category.name or "")] then keep[id] = true end
                 end
             end
-            for id in pairs(table.Copy(keep)) do
-                local current, visited = byID[id], {}
-                while current and current.parentid ~= nil do
-                    local parentID = tostring(current.parentid)
-                    if visited[parentID] then break end
-                    visited[parentID] = true
-                    keep[parentID] = true
-                    current = byID[parentID]
+
+            local function CategoryPath(id, visited)
+                if visited[id] then return nil end
+                visited[id] = true
+                local category = byID[id]
+                if not category then return nil end
+                local name = tostring(category.name or "")
+                local parentID = category.parentid
+                if parentID == nil or tostring(parentID) == "0" then return name end
+                local parentPath = CategoryPath(tostring(parentID), visited)
+                if parentPath and parentPath ~= "" then return parentPath .. " > " .. name end
+                return name
+            end
+
+            for id in pairs(byID) do
+                local path = CategoryPath(id, {})
+                if path then
+                    for allowedPath in pairs(PROP_ALLOWED_PATHS) do
+                        if path == allowedPath or string.sub(path, -#allowedPath - 3) == " > " .. allowedPath then
+                            keep[id] = true
+                            local current = byID[id]
+                            local visited = {}
+                            while current and current.parentid ~= nil and tostring(current.parentid) ~= "0" do
+                                local parentID = tostring(current.parentid)
+                                if visited[parentID] then break end
+                                visited[parentID] = true
+                                keep[parentID] = true
+                                current = byID[parentID]
+                            end
+                            break
+                        end
+                    end
                 end
             end
+
             for key, category in pairs(source) do
                 local id = istable(category) and tostring(category.id or key) or nil
                 if not id or not keep[id] then source[key] = nil end
