@@ -99,26 +99,77 @@ local function GetJobName(ply)
     return "Unemployed"
 end
 
+local function SyncPortrait(ply)
+    if not IsValid(ply) then return end
+
+    local modelPath = ply:GetModel()
+    if not isstring(modelPath) or modelPath == "" then return end
+
+    if not IsValid(HUD.Model) or HUD.ModelPath ~= modelPath then
+        if IsValid(HUD.Model) then HUD.Model:Remove() end
+        HUD.Model = ClientsideModel(modelPath, RENDERGROUP_OPAQUE)
+        HUD.ModelPath = modelPath
+        if not IsValid(HUD.Model) then return end
+        HUD.Model:SetNoDraw(true)
+    end
+
+    local model = HUD.Model
+    if not IsValid(model) then return end
+
+    model:SetSkin(ply:GetSkin() or 0)
+    for _, group in ipairs(ply:GetBodyGroups() or {}) do
+        model:SetBodygroup(group.id, ply:GetBodygroup(group.id))
+    end
+
+    -- Mirror the live player's animation state onto the portrait model.
+    local sequence = ply:GetSequence()
+    if sequence and sequence >= 0 then
+        local sequenceName = ply:GetSequenceName(sequence)
+        local portraitSequence = model:LookupSequence(sequenceName or "")
+        if portraitSequence and portraitSequence >= 0 then
+            model:SetSequence(portraitSequence)
+            model:SetCycle(ply:GetCycle())
+            model:SetPlaybackRate(ply:GetPlaybackRate())
+        end
+    end
+
+    for i = 0, ply:GetNumPoseParameters() - 1 do
+        local name = ply:GetPoseParameterName(i)
+        if name and name ~= "" then
+            model:SetPoseParameter(name, ply:GetPoseParameter(name))
+        end
+    end
+
+    model:SetPos(vector_origin)
+    model:SetAngles(Angle(0, 180, 0))
+    model:SetupBones()
+end
+
 local function DrawPortrait(x, y, w, h, ply)
     if not IsValid(ply) then return end
 
-    -- Render the live player entity so its current animation and weapon pose
-    -- are retained. Explicit bone setup avoids an empty portrait viewport.
-    ply:SetupBones()
-    local mins, maxs = ply:GetRenderBounds()
+    if CurTime() >= HUD.LastModelSync then
+        HUD.LastModelSync = CurTime() + 0.05
+        SyncPortrait(ply)
+    end
+
+    local model = HUD.Model
+    if not IsValid(model) then return end
+
+    local mins, maxs = model:GetRenderBounds()
     local height = math.max(maxs.z - mins.z, 64)
-    local focus = ply:GetPos() + Vector(0, 0, mins.z + height * 0.76)
-    local forward = ply:GetForward()
-    local distance = math.max(height * 0.95, 72)
-    local cameraPos = focus + forward * distance
+    local focusZ = math.Clamp(mins.z + height * 0.79, mins.z + 48, maxs.z)
+    local focus = Vector(0, 0, focusZ)
+    local cameraPos = Vector(82, 0, focusZ + 2)
     local cameraAng = (focus - cameraPos):Angle()
 
-    cam.Start3D(cameraPos, cameraAng, 38, x, y, w, h, 1, 4096)
+    cam.Start3D(cameraPos, cameraAng, 36, x, y, w, h, 1, 4096)
         render.SuppressEngineLighting(true)
-        render.SetLightingOrigin(ply:GetPos())
+        render.SetLightingOrigin(vector_origin)
         render.ResetModelLighting(0.9, 0.9, 0.9)
         render.SetColorModulation(1, 1, 1)
-        ply:DrawModel()
+        model:SetupBones()
+        model:DrawModel()
         render.SuppressEngineLighting(false)
     cam.End3D()
 end
@@ -162,10 +213,10 @@ local function PaintHUD()
     HUD.Armour = Lerp(FrameTime() * 8, HUD.Armour, targetArmour)
 
     -- Main card and restrained orange accent matching the job-selection UI.
-    draw.RoundedBox(7, x - 2 * scale, y - 2 * scale, w + 4 * scale, h + 4 * scale, COL.edge)
-    draw.RoundedBox(6, x, y, w, h, COL.panel)
+    draw.RoundedBox(5, x - 1 * scale, y - 1 * scale, w + 2 * scale, h + 2 * scale, COL.edge)
+    draw.RoundedBox(5, x, y, w, h, COL.panel)
     draw.RoundedBoxEx(6, x, y, 5 * scale, h, COL.orange, true, false, true, false)
-    draw.RoundedBox(4, x + 10 * scale, y + 9 * scale, w - 20 * scale, h - 18 * scale, COL.inner)
+    draw.RoundedBox(4, x + 7 * scale, y + 7 * scale, w - 14 * scale, h - 14 * scale, COL.inner)
 
     local avatarSize = 48 * scale
     local avatarX, avatarY = x + 16 * scale, y + 16 * scale
@@ -192,18 +243,18 @@ local function PaintHUD()
     draw.SimpleText(tostring(rpName), "2007RP.HUD.Label", left, y + 33 * scale, COL.muted, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
     draw.SimpleText(jobName, "2007RP.HUD.Job", left, y + 49 * scale, COL.white, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
 
-    draw.SimpleText("SALARY", "2007RP.HUD.Label", left, y + 78 * scale, COL.muted, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
-    draw.SimpleText(FormatMoney(salary) .. " / payday", "2007RP.HUD.Value", right, y + 76 * scale, COL.green, TEXT_ALIGN_RIGHT, TEXT_ALIGN_TOP)
+    draw.SimpleText("SALARY", "2007RP.HUD.Label", left, y + 75 * scale, COL.muted, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+    draw.SimpleText(FormatMoney(salary) .. " / payday", "2007RP.HUD.Value", right, y + 73 * scale, COL.green, TEXT_ALIGN_RIGHT, TEXT_ALIGN_TOP)
 
     local barX = left + 57 * scale
     local barW = math.max(40 * scale, right - barX)
-    draw.SimpleText("HP", "2007RP.HUD.Label", left, y + 101 * scale, COL.white, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-    DrawBar(barX, y + 91 * scale, barW, 20 * scale,
+    draw.SimpleText("HP", "2007RP.HUD.Label", left, y + 105 * scale, COL.white, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+    DrawBar(barX, y + 96 * scale, barW, 18 * scale,
         HUD.Health / maxHealth, COL.health, math.floor(ply:Health()) .. "/" .. math.floor(maxHealth))
 
     if targetArmour > 0 then
-        draw.SimpleText("AP", "2007RP.HUD.Label", left, y + 115 * scale, COL.muted, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-        DrawBar(barX, y + 110 * scale, barW, 9 * scale, HUD.Armour / 100, COL.armour)
+        draw.SimpleText("AP", "2007RP.HUD.Label", left, y + 119 * scale, COL.muted, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+        DrawBar(barX, y + 115 * scale, barW, 8 * scale, HUD.Armour / 100, COL.armour)
     end
 
     DrawPortrait(portraitX, portraitY, portraitW, portraitH, ply)
