@@ -244,6 +244,16 @@ local function CategoryVisible(category, ply)
     return ok and visible == true
 end
 
+local function ResolveJobTeam(job, fallbackID)
+    if isnumber(job and job.team) then return job.team end
+    if istable(RPExtraTeams) then
+        for teamID, definition in pairs(RPExtraTeams) do
+            if definition == job and isnumber(teamID) then return teamID end
+        end
+    end
+    return isnumber(fallbackID) and fallbackID or nil
+end
+
 local function GetJobs()
     if not DarkRP then return {} end
     local ply = LocalPlayer()
@@ -254,12 +264,12 @@ local function GetJobs()
         for _, category in pairs(categories.jobs) do
             if istable(category.members) and next(category.members) ~= nil then hasMembers = true end
             if CategoryVisible(category, ply) then
-                for _, job in pairs(category.members or {}) do
+                for memberID, job in pairs(category.members or {}) do
                     if istable(job) and job.command and not seen[job] then
                         local level = tonumber(job.admin) or 0
                         local allowed = level <= 0 or (level == 1 and IsAdmin(ply)) or (level >= 2 and ply:IsSuperAdmin())
                         if allowed then
-                            jobs[#jobs + 1] = { data = job, team = job.team or _, category = category.name or "Other" }
+                            jobs[#jobs + 1] = { data = job, team = ResolveJobTeam(job, memberID), category = category.name or "Other" }
                             seen[job] = true
                         end
                     end
@@ -269,11 +279,11 @@ local function GetJobs()
     end
 
     if not hasMembers and istable(RPExtraTeams) then
-        for _, job in pairs(RPExtraTeams) do
+        for teamID, job in pairs(RPExtraTeams) do
             if istable(job) and job.command and not seen[job] then
                 local level = tonumber(job.admin) or 0
                 local allowed = level <= 0 or (level == 1 and IsAdmin(ply)) or (level >= 2 and ply:IsSuperAdmin())
-                if allowed then jobs[#jobs + 1] = { data = job, team = job.team or _, category = job.category or "Other" } end
+                if allowed then jobs[#jobs + 1] = { data = job, team = ResolveJobTeam(job, teamID), category = job.category or "Other" } end
             end
         end
     end
@@ -480,7 +490,7 @@ local function BuildJobs()
         rosterTitle:SetText("ON THIS JOB") rosterTitle:SizeToContents()
         local members = {}
         local maximum = tonumber(job.max) or 0
-        local capacity = maximum == 0 and "Unlimited" or (maximum >= 1 and tostring(math.floor(maximum)) or tostring(math.floor(maximum * player.GetCount())))
+        local capacity = maximum == 0 and "Unlimited" or (maximum >= 1 and tostring(math.floor(maximum)) or tostring(math.ceil(maximum * player.GetCount())))
         local capLabel = vgui.Create("DLabel", roster)
         capLabel:SetPos(14, 54) capLabel:SetFont("DermaDefaultBold") capLabel:SetTextColor(C.orange)
         capLabel:SetText("CAPACITY  " .. team.NumPlayers(entry.team) .. " / " .. capacity) capLabel:SizeToContents()
@@ -534,7 +544,7 @@ local function BuildJobs()
             progress = math.min(1, progress + FrameTime() * 2.6)
             local eased = 1 - (1 - progress) * (1 - progress)
             info:SetAlpha(255 * eased) modelPanel:SetAlpha(255 * eased)
-            self:SetTall(math.floor(Lerp(eased, 66, 390)))
+            self:SetTall(math.floor(Lerp(eased, 66, 440)))
             if progress >= 1 then self:SetTall(440) info:SetAlpha(255) modelPanel:SetAlpha(255) roster:SetAlpha(255) phase = "idle" end
         end
     end
@@ -784,10 +794,33 @@ local function ApplyQTabSizing()
                 tab._2007RPBaseWide, tab._2007RPBaseTall = tab:GetSize()
                 tab._2007RPBaseSize = true
             end
-            tab:SetSize(tab._2007RPBaseWide + amount * 2, tab._2007RPBaseTall + amount)
+            local label = isfunction(tab.GetText) and tab:GetText() or ""
+            surface.SetFont("DermaDefault")
+            local textWide = surface.GetTextSize(tostring(label))
+            tab:SetSize(math.max(tab._2007RPBaseWide, textWide + 34) + amount * 3,
+                tab._2007RPBaseTall + amount)
         end
     end
-    creation:InvalidateLayout(true)
+    local sheet = creation.GetPropertySheet and creation:GetPropertySheet() or creation
+    local scroller = IsValid(sheet) and sheet.tabScroller or nil
+    if IsValid(scroller) and not scroller._2007RPLayoutWrapped then
+        local originalLayout = scroller.PerformLayout
+        scroller.PerformLayout = function(self, ...)
+            if isfunction(originalLayout) then originalLayout(self, ...) end
+            local scale = GetTabScale()
+            for _, tab in ipairs(self:GetChildren()) do
+                if IsValid(tab) and tab._2007RPBaseSize then
+                    local label = isfunction(tab.GetText) and tab:GetText() or ""
+                    surface.SetFont("DermaDefault")
+                    local textWide = surface.GetTextSize(tostring(label))
+                    tab:SetSize(math.max(tab._2007RPBaseWide, textWide + 34) + scale * 3,
+                        tab._2007RPBaseTall + scale)
+                end
+            end
+        end
+        scroller._2007RPLayoutWrapped = true
+    end
+    if IsValid(scroller) then scroller:InvalidateLayout(true) end
 end
 
 local function BuildSettings()
@@ -849,56 +882,44 @@ local function BuildAdmin()
 end
 
 local function RemoveStockSpawnlistSections()
-    -- Prevent Sandbox from creating the Games and addon spawnlist tree nodes.
+    -- Keep the native content tree intact. The previous version removed
+    -- OldSpawnlists, which is the ROOT node containing every prop category.
+    -- Suppress only the unwanted optional UI and branches.
     hook.Remove("PopulateContent", "GameProps")
     hook.Remove("GameContentChanged", "RefreshSpawnmenuGames")
     hook.Remove("OnSaveSpawnlist", "DoSaveSpawnlist")
     hook.Remove("OnRevertSpawnlist", "DoRevertSpawnlists")
+
     if spawnmenu and isfunction(spawnmenu.GetCustomPropTable) and not spawnmenu._2007RPHideAddonSpawnlists then
         spawnmenu.GetCustomPropTable = function() return {} end
         spawnmenu._2007RPHideAddonSpawnlists = true
     end
 
+    local sidebarTable = vgui.GetControlTable and vgui.GetControlTable("ContentSidebar")
+    if istable(sidebarTable) and not sidebarTable._2007RPModifyDisabled then
+        -- Sandbox's EnableModify creates Search, Save notification and Toolbox.
+        -- The stock tree remains untouched.
+        sidebarTable.EnableModify = function() end
+        sidebarTable._2007RPModifyDisabled = true
+    end
+
     if not IsValid(g_SpawnMenu) or not isfunction(g_SpawnMenu.GetCreationMenu) then return end
     local creation = g_SpawnMenu:GetCreationMenu()
     if not IsValid(creation) then return end
-
-    local function StripContentPanel(content)
-        if not IsValid(content) then return end
-        if IsValid(content.OldSpawnlists) then content.OldSpawnlists:Remove() end
-        local sidebar = content.ContentNavBar
-        if not IsValid(sidebar) then return end
-        if IsValid(sidebar.Search) then sidebar.Search:Remove() end
-        if IsValid(sidebar.Toolbox) then sidebar.Toolbox:Remove() end
-        if IsValid(sidebar.SaveNotification) then sidebar.SaveNotification:Remove() end
-        if IsValid(sidebar.Tree) then
-            for _, node in ipairs(sidebar.Tree:GetNodes() or {}) do
-                local label = string.lower(string.Trim(tostring(node:GetText() or "")))
-                if label == "browse" or label == "addons" or label == "games" or
-                    label == "#spawnmenu.category.browse" or
-                    label == "#spawnmenu.category.addon_spawnlists" or
-                    label == "#spawnmenu.category.games" or
-                    label == "#spawnmenu.category.your_spawnlists" then
-                    node:Remove()
-                end
-            end
-        end
-        content:InvalidateLayout(true)
-    end
-
-    -- Wrap the real native tab factory, not arbitrary panels or labels.
     local tabs = creation.GetCreationTabs and creation:GetCreationTabs() or {}
-    for _, tab in pairs(tabs) do
-        if istable(tab) and isfunction(tab.Function) and not tab._2007RPContentWrapped then
-            local original = tab.Function
-            tab.Function = function(...)
-                local content = original(...)
-                StripContentPanel(content)
-                timer.Simple(0, function() StripContentPanel(content) end)
-                return content
+    local tab = PROPS_TAB and tabs[PROPS_TAB] or nil
+    if istable(tab) and isfunction(tab.Function) and not tab._2007RPRootRenamed then
+        local original = tab.Function
+        tab.Function = function(...)
+            local content = original(...)
+            if IsValid(content) and IsValid(content.OldSpawnlists) then
+                -- Browse is the root node, not a disposable child. Rename it
+                -- to Props so all approved native categories remain available.
+                content.OldSpawnlists:SetText("Props")
             end
-            tab._2007RPContentWrapped = true
+            return content
         end
+        tab._2007RPRootRenamed = true
     end
 end
 
