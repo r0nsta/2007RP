@@ -104,16 +104,54 @@ local BLOCKED_TOOLS = {
 }
 
 local function InstallToolFilter()
-    if not spawnmenu or not isfunction(spawnmenu.AddToolMenuOption) then return end
-    if spawnmenu._2007RPToolFilterInstalled then return end
-    local original = spawnmenu.AddToolMenuOption
-    spawnmenu.AddToolMenuOption = function(tab, category, itemname, text, ...)
-        local id = string.lower(tostring(itemname or "")):gsub("[^%w]", "")
-        local label = string.lower(tostring(text or "")):gsub("[^%w]", "")
-        if BLOCKED_TOOLS[id] or BLOCKED_TOOLS[label] then return end
-        return original(tab, category, itemname, text, ...)
+    if not spawnmenu then return end
+    if isfunction(spawnmenu.AddToolMenuOption) and not spawnmenu._2007RPToolFilterInstalled then
+        local original = spawnmenu.AddToolMenuOption
+        spawnmenu.AddToolMenuOption = function(tab, category, itemname, text, ...)
+            local id = string.lower(tostring(itemname or "")):gsub("[^%w]", "")
+            local label = string.lower(tostring(text or "")):gsub("[^%w]", "")
+            if BLOCKED_TOOLS[id] or BLOCKED_TOOLS[label] or string.find(id, "finger", 1, true) or string.find(label, "fingerposer", 1, true) then return end
+            return original(tab, category, itemname, text, ...)
+        end
+        spawnmenu._2007RPToolFilterInstalled = true
     end
-    spawnmenu._2007RPToolFilterInstalled = true
+    if isfunction(spawnmenu.GetTools) then
+        for _, toolTab in pairs(spawnmenu.GetTools()) do
+            for _, category in pairs(toolTab.Items or {}) do
+                for index = #category, 1, -1 do
+                    local item = category[index]
+                    local id = string.lower(tostring(item.ItemName or "")):gsub("[^%w]", "")
+                    local label = string.lower(tostring(item.Text or "")):gsub("[^%w]", "")
+                    if BLOCKED_TOOLS[id] or BLOCKED_TOOLS[label] or string.find(id, "finger", 1, true) or string.find(label, "fingerposer", 1, true) then
+                        table.remove(category, index)
+                    end
+                end
+            end
+        end
+    end
+end
+
+local function InstallPropTableFilters()
+    if not spawnmenu then return end
+    if isfunction(spawnmenu.AddPropCategory) and not spawnmenu._2007RPAddPropCategoryWrapped then
+        local originalAdd = spawnmenu.AddPropCategory
+        spawnmenu.AddPropCategory = function(...)
+            local result = originalAdd(...)
+            timer.Simple(0, FilterPropTables)
+            return result
+        end
+        spawnmenu._2007RPAddPropCategoryWrapped = true
+    end
+    if isfunction(spawnmenu.PopulateFromEngineTextFiles) and not spawnmenu._2007RPPopulateWrapped then
+        local originalPopulate = spawnmenu.PopulateFromEngineTextFiles
+        spawnmenu.PopulateFromEngineTextFiles = function(...)
+            local result = originalPopulate(...)
+            FilterPropTables()
+            return result
+        end
+        spawnmenu._2007RPPopulateWrapped = true
+    end
+    FilterPropTables()
 end
 
 local function Panel(parent)
@@ -325,10 +363,19 @@ local function BuildJobs()
     return pnl
 end
 
+local function SafePlayerTeam(ply)
+    if not IsValid(ply) or not isfunction(ply.Team) then return nil end
+    local ok, value = pcall(ply.Team, ply)
+    if ok then return value end
+    return nil
+end
+
 local function EntityAllowed(item, ply)
     if item.allowed == nil then return true end
-    if isnumber(item.allowed) then return item.allowed == ply:Team() end
-    return istable(item.allowed) and table.HasValue(item.allowed, ply:Team())
+    local playerTeam = SafePlayerTeam(ply)
+    if playerTeam == nil then return false end
+    if isnumber(item.allowed) then return item.allowed == playerTeam end
+    return istable(item.allowed) and table.HasValue(item.allowed, playerTeam)
 end
 
 local function GetEntities()
@@ -447,6 +494,7 @@ end
 local function RegisterNativeTabs()
     if not spawnmenu or not isfunction(spawnmenu.GetCreationTabs) then return end
     InstallToolFilter()
+    InstallPropTableFilters()
 
     -- Keep the engine's real Spawnlists tab and discard stock player-facing tabs.
     local tabs = spawnmenu.GetCreationTabs()
@@ -481,9 +529,7 @@ local function RegisterNativeTabs()
     spawnmenu.AddCreationTab("2007RP Misc", function()
         return BuildPlaceholder("Misc", "Additional server utilities will be added here.")
     end, "icon16/application_view_list.png", 70)
-    if IsAdmin(LocalPlayer()) then
-        spawnmenu.AddCreationTab("2007RP Admin", BuildAdmin, "icon16/shield.png", 80, "ULX administration")
-    end
+    spawnmenu.AddCreationTab("2007RP Admin", BuildAdmin, "icon16/shield.png", 80, "ULX administration")
 end
 
 local function SaveTabSelection()
@@ -495,6 +541,10 @@ local function SaveTabSelection()
         if istable(sheet) and IsValid(sheet.Tab) and not sheet.Tab._2007RPWrapped then
             local tab = sheet.Tab
             local tabName = name
+            if tabName == "2007RP Admin" and not IsAdmin(LocalPlayer()) then
+                tab:SetEnabled(false)
+                if isfunction(tab.SetTextColor) then tab:SetTextColor(C.muted) end
+            end
             local original = tab.DoClick
             tab.DoClick = function(self, ...)
                 if isfunction(original) then original(self, ...) end
@@ -510,7 +560,7 @@ hook.Add("PreReloadToolsMenu", "2007RP_NativeMenu_Register", RegisterNativeTabs)
 
 hook.Remove("SpawnMenuCreated", "2007RP_NativeMenu_Configure")
 hook.Add("SpawnMenuCreated", "2007RP_NativeMenu_Configure", function(spawnMenu)
-    timer.Simple(0, SaveTabSelection)
+    timer.Simple(0, function() InstallToolFilter(); InstallPropTableFilters(); SaveTabSelection() end)
 end)
 
 hook.Remove("SpawnMenuOpened", "2007RP_NativeMenu_RouteQ")
