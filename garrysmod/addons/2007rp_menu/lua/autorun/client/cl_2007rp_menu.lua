@@ -963,6 +963,7 @@ local function BuildSettings()
     thirdToggle:SetValue(cookie.GetNumber("2007rp_thirdperson_enabled", 0))
     thirdToggle:SizeToContents()
     thirdToggle.OnChange = function(_, checked)
+        thirdPersonEnabled = checked
         cookie.Set("2007rp_thirdperson_enabled", checked and "1" or "0")
     end
 
