@@ -844,7 +844,10 @@ local function ApplyQTabSizing()
 
     local function FindSheets(panel, depth)
         if not IsValid(panel) or depth > 6 then return end
-        if isfunction(panel.GetItems) and istable(panel.GetItems()) then ResizeSheet(panel) end
+        if isfunction(panel.GetItems) then
+            local ok, items = pcall(panel.GetItems, panel)
+            if ok and istable(items) then ResizeSheet(panel) end
+        end
         if not isfunction(panel.GetChildren) then return end
         for _, child in ipairs(panel:GetChildren()) do FindSheets(child, depth + 1) end
     end
