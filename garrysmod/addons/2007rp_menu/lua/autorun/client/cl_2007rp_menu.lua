@@ -797,42 +797,39 @@ local function ApplyQTabSizing()
     if not IsValid(g_SpawnMenu) or not isfunction(g_SpawnMenu.GetCreationMenu) then return end
     local creation = g_SpawnMenu:GetCreationMenu()
     if not IsValid(creation) then return end
-
-    -- CreationMenu derives from DPropertySheet. Its actual tab buttons live
-    -- under tabScroller; the registry returned by spawnmenu.GetCreationTabs()
-    -- contains factories, not live VGUI tab panels.
-    local scroller = creation.tabScroller
-    if not IsValid(scroller) then return end
-
     local scale = GetTabScale()
-    local function ResizeTabs()
-        local items = isfunction(creation.GetItems) and creation:GetItems() or {}
+    local visited = {}
+
+    local function ResizeSheet(sheet)
+        if not IsValid(sheet) or visited[sheet] or not isfunction(sheet.GetItems) then return end
+        visited[sheet] = true
+        local items = sheet:GetItems() or {}
         for _, item in ipairs(items) do
             local tab = istable(item) and item.Tab or nil
-            if IsValid(tab) and isfunction(tab.GetText) and isfunction(tab.SetSize) then
+            if IsValid(tab) and isfunction(tab.SetSize) then
                 if not tab._2007RPBaseSize then
                     tab._2007RPBaseWide, tab._2007RPBaseTall = tab:GetSize()
                     tab._2007RPBaseSize = true
                 end
-                local label = tab:GetText() or ""
+                local label = isfunction(tab.GetText) and tab:GetText() or ""
                 surface.SetFont("DermaDefault")
                 local textWide = surface.GetTextSize(tostring(label))
-                tab:SetSize(math.max(tab._2007RPBaseWide, textWide + 30) + scale * 3,
-                    tab._2007RPBaseTall + scale)
+                local extra = scale * 5
+                tab:SetSize(math.max(tab._2007RPBaseWide, textWide + 34) + extra,
+                    tab._2007RPBaseTall + scale * 2)
             end
         end
+        if IsValid(sheet.tabScroller) then sheet.tabScroller:InvalidateLayout(true) end
     end
 
-    if not scroller._2007RPLayoutWrapped then
-        local originalLayout = scroller.PerformLayout
-        scroller.PerformLayout = function(self, ...)
-            if isfunction(originalLayout) then originalLayout(self, ...) end
-            ResizeTabs()
-        end
-        scroller._2007RPLayoutWrapped = true
+    local function FindSheets(panel, depth)
+        if not IsValid(panel) or depth > 6 then return end
+        if isfunction(panel.GetItems) and istable(panel.GetItems()) then ResizeSheet(panel) end
+        if not isfunction(panel.GetChildren) then return end
+        for _, child in ipairs(panel:GetChildren()) do FindSheets(child, depth + 1) end
     end
-    ResizeTabs()
-    scroller:InvalidateLayout(true)
+
+    FindSheets(creation, 0)
 end
 
 local function BuildSettings()
@@ -848,10 +845,12 @@ local function BuildSettings()
     description:SetText("Adjust the width and height of the tabs along the top of the Q menu.") description:SizeToContents()
     local slider = vgui.Create("DNumSlider", card)
     slider:SetPos(12, 76) slider:SetSize(520, 38) slider:SetText("Tab size")
-    slider:SetMin(0) slider:SetMax(20) slider:SetDecimals(0) slider:SetValue(GetTabScale())
+    slider:SetMin(0) slider:SetMax(40) slider:SetDecimals(0) slider:SetValue(GetTabScale())
     slider.OnValueChanged = function(_, value)
         cookie.Set("2007rp_q_tab_scale", tostring(math.Round(value)))
         timer.Simple(0, ApplyQTabSizing)
+        timer.Simple(0.1, ApplyQTabSizing)
+        timer.Simple(0.5, ApplyQTabSizing)
     end
     return pnl
 end
@@ -913,6 +912,36 @@ local function RemoveStockSpawnlistSections()
         -- The stock tree remains untouched.
         sidebarTable.EnableModify = function() end
         sidebarTable._2007RPModifyDisabled = true
+    end
+
+    local function RemoveAddonNodes(node, depth)
+        if not IsValid(node) or depth > 8 or not isfunction(node.GetChildNodes) then return end
+        local children = node:GetChildNodes() or {}
+        for _, child in pairs(children) do
+            if IsValid(child) then
+                local label = string.lower(string.Trim(tostring(isfunction(child.GetText) and child:GetText() or "")))
+                if label == "addons" or label == "#spawnmenu.category.addon_spawnlists" then
+                    child:Remove()
+                else
+                    RemoveAddonNodes(child, depth + 1)
+                end
+            end
+        end
+    end
+
+    if IsValid(g_SpawnMenu) and isfunction(g_SpawnMenu.GetCreationMenu) then
+        local creation = g_SpawnMenu:GetCreationMenu()
+        if IsValid(creation) and isfunction(creation.GetCreationTab) and PROPS_TAB then
+            local props = creation:GetCreationTab(PROPS_TAB)
+            local content = istable(props) and props.Panel or nil
+            if IsValid(content) then
+                local treeNode = content.OldSpawnlists
+                if IsValid(treeNode) then RemoveAddonNodes(treeNode, 0) end
+                for _, child in ipairs(content:GetChildren()) do
+                    if IsValid(child) and child.OldSpawnlists then RemoveAddonNodes(child.OldSpawnlists, 0) end
+                end
+            end
+        end
     end
 
     if not IsValid(g_SpawnMenu) or not isfunction(g_SpawnMenu.GetCreationMenu) then return end
