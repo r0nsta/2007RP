@@ -64,7 +64,7 @@ local function FilterPropTables()
         isfunction(spawnmenu.GetPropTable) and spawnmenu.GetPropTable() or nil,
         isfunction(spawnmenu.GetCustomPropTable) and spawnmenu.GetCustomPropTable() or nil
     }
-    for _, source in ipairs(sources) do
+    for _, source in pairs(sources) do
         if istable(source) then
             local byID, keep = {}, {}
             for key, category in pairs(source) do
