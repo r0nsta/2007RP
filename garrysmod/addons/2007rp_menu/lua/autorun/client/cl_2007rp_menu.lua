@@ -92,6 +92,30 @@ local function FilterPropTables()
     end
 end
 
+local BLOCKED_TOOLS = {
+    axis = true, ballsocket = true, elastic = true, hydraulic = true,
+    motor = true, muscle = true, pulley = true, rope = true,
+    slider = true, winch = true, balloon = true, balloons = true,
+    duplicator = true, dynamite = true, emitter = true,
+    hoverball = true, lamp = true, lamps = true, light = true,
+    thruster = true, wheel = true, eyeposer = true, fingerposer = true,
+    faceposer = true, inflator = true, camera = true, paint = true,
+    trails = true
+}
+
+local function InstallToolFilter()
+    if not spawnmenu or not isfunction(spawnmenu.AddToolMenuOption) then return end
+    if spawnmenu._2007RPToolFilterInstalled then return end
+    local original = spawnmenu.AddToolMenuOption
+    spawnmenu.AddToolMenuOption = function(tab, category, itemname, text, ...)
+        local id = string.lower(tostring(itemname or "")):gsub("[^%w]", "")
+        local label = string.lower(tostring(text or "")):gsub("[^%w]", "")
+        if BLOCKED_TOOLS[id] or BLOCKED_TOOLS[label] then return end
+        return original(tab, category, itemname, text, ...)
+    end
+    spawnmenu._2007RPToolFilterInstalled = true
+end
+
 local function Panel(parent)
     local pnl = vgui.Create("DScrollPanel", parent)
     pnl:Dock(FILL)
@@ -422,6 +446,7 @@ end
 
 local function RegisterNativeTabs()
     if not spawnmenu or not isfunction(spawnmenu.GetCreationTabs) then return end
+    InstallToolFilter()
 
     -- Keep the engine's real Spawnlists tab and discard stock player-facing tabs.
     local tabs = spawnmenu.GetCreationTabs()
