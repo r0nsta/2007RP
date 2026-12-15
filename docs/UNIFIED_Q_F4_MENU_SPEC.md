@@ -18,13 +18,13 @@ Extend Garry's Mod's existing native SpawnMenu rather than drawing a replacement
 - Filter the engine and addon spawnlist tables to these categories only:
   - Construction Props
   - Comic Props
-  - Plastic
-  - Basic
-  - Gears
-  - Half-Life 2: Props
-  - Combine
-  - Items and Weapons
-  - Counter-Strike: Source: Map Props
+  - Builder → Basic
+  - Builder → Plastic
+  - Builder → Gears
+  - Half-Life 2 → Props
+  - Half-Life 2 → Combine
+  - Half-Life 2 → Items and Weapons
+  - Counter-Strike: Source → Map Props
 - Remove stock Weapons, Entities, Vehicles, Post Process, Dupes and Saves tabs.
 - Preserve the native Tools pane and tool definitions. Filter the CreationMenu tabs separately; do not globally remove tools.
 - Do not modify stock Garry's Mod files.
@@ -37,7 +37,7 @@ Extend Garry's Mod's existing native SpawnMenu rather than drawing a replacement
 4. Loadout — empty Coming soon placeholder.
 5. Casino — empty Coming soon placeholder.
 6. Misc — empty Coming soon placeholder.
-7. Admin — authorised admins only; opens the installed ULX XGUI using its supported `ulx menu` command.
+7. Admin — visible to everyone; disabled and greyed out for non-admins. Authorised admins can open the installed ULX XGUI using `ulx menu`.
 
 ## Implementation boundaries
 
@@ -59,8 +59,9 @@ Extend Garry's Mod's existing native SpawnMenu rather than drawing a replacement
 - [ ] Native prop tree, icons and spawning remain functional.
 - [ ] Only the approved nine prop categories appear.
 - [ ] Excluded stock CreationMenu tabs are absent and the native Tools pane remains visible.
+- [ ] Finger Poser is absent from the native Tools list.
 - [ ] Jobs and job-specific Entities function with the installed DarkRP version.
 - [ ] Placeholder tabs render.
-- [ ] Admin tab is visible only to authorised admins and opens ULX.
+- [ ] Admin tab is visible to everyone, disabled/greyed out for non-admins, and opens ULX for authorised admins.
 - [ ] No stock GMod files are modified.
 - [ ] No Lua errors on startup or `spawnmenu_reload`.
