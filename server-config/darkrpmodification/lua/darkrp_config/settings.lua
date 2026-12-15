@@ -223,10 +223,9 @@ GM.Config.maxdoors                      = 20
 -- maxdrugs - Sets max drugs.
 GM.Config.maxdrugs                      = 0
 -- maxfoods - Sets the max food cartons per Microwave owner.
-GM.Config.maxfoods                      = 2
+GM.Config.maxfoods                      = 0
 -- maxfooditems - Sets the max amount of food items a player can buy from the F4 menu.
 GM.Config.maxfooditems                  = 0
-GM.Config.maxfoods                      = 0 -- Disable microwave food cartons.
 -- maxlawboards - The maximum number of law boards the mayor can place.
 GM.Config.maxlawboards                  = 0
 -- maxletters - Sets max letters.
