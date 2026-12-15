@@ -1,0 +1,5 @@
+// 2007RP server.cfg additions
+// Append these lines to the existing server.cfg; do not replace the whole file.
+// Prevent players from spawning ragdolls and scripted effects.
+sbox_maxragdolls 0
+sbox_maxeffects 0
