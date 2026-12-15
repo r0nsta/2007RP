@@ -929,7 +929,9 @@ end
 local function ScheduleSpawnlistCleanup()
     timer.Simple(0.1, PruneSpawnlistBrowseUI)
     timer.Simple(0.5, PruneSpawnlistBrowseUI)
-    timer.Simple(1, PruneSpawnlistBrowseUI)\n    timer.Simple(2, PruneSpawnlistBrowseUI)\n    timer.Simple(5, PruneSpawnlistBrowseUI)
+    timer.Simple(1, PruneSpawnlistBrowseUI)
+    timer.Simple(2, PruneSpawnlistBrowseUI)
+    timer.Simple(5, PruneSpawnlistBrowseUI)
 end
 
 local function RegisterNativeTabs()
