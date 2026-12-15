@@ -721,6 +721,51 @@ local function BuildEntities()
     return pnl
 end
 
+local function LargerTabsEnabled()
+    return cookie.GetNumber("2007rp_larger_q_tabs", 0) == 1
+end
+
+local function ApplyQTabSizing()
+    if not IsValid(g_SpawnMenu) or not isfunction(g_SpawnMenu.GetCreationMenu) then return end
+    local creation = g_SpawnMenu:GetCreationMenu()
+    if not IsValid(creation) or not isfunction(creation.GetCreationTabs) then return end
+    local larger = LargerTabsEnabled()
+    for _, sheet in pairs(creation:GetCreationTabs() or {}) do
+        local tab = istable(sheet) and sheet.Tab or nil
+        if IsValid(tab) then
+            tab:SetTall(larger and 28 or 22)
+            if isfunction(tab.SetFont) then tab:SetFont(larger and "DermaDefaultBold" or "DermaDefault") end
+            if isfunction(tab.SizeToContents) then tab:SizeToContents() end
+            if larger then tab:SetWide(tab:GetWide() + 8) end
+        end
+    end
+    creation:InvalidateLayout(true)
+end
+
+local function BuildMisc()
+    local pnl = Panel()
+    Header(pnl, "Misc", "Personalise the appearance of your Q menu.")
+    local card = Card(pnl, 76)
+    local checkbox = vgui.Create("DCheckBoxLabel", card)
+    checkbox:SetPos(14, 12)
+    checkbox:SetText("Slightly larger Q menu tabs")
+    checkbox:SetFont("DermaDefaultBold")
+    checkbox:SetTextColor(C.text)
+    checkbox:SetValue(LargerTabsEnabled() and 1 or 0)
+    checkbox:SizeToContents()
+    local description = vgui.Create("DLabel", card)
+    description:SetPos(34, 39)
+    description:SetFont("DermaDefault")
+    description:SetTextColor(C.muted)
+    description:SetText("Makes the tabs across the top of the Q menu easier to see and select.")
+    description:SizeToContents()
+    checkbox.OnChange = function(_, checked)
+        cookie.Set("2007rp_larger_q_tabs", checked and "1" or "0")
+        timer.Simple(0, ApplyQTabSizing)
+    end
+    return pnl
+end
+
 local function BuildPlaceholder(name, message)
     local pnl = Panel()
     Notice(pnl, name, message)
@@ -824,9 +869,7 @@ local function RegisterNativeTabs()
     spawnmenu.AddCreationTab("Casino", function()
         return BuildPlaceholder("Casino", "Casino features will be added in a later development phase.")
     end, "icon16/coins.png", 60)
-    spawnmenu.AddCreationTab("Misc", function()
-        return BuildPlaceholder("Misc", "Additional server utilities will be added here.")
-    end, "icon16/application_view_list.png", 70)
+    spawnmenu.AddCreationTab("Misc", BuildMisc, "icon16/application_view_list.png", 70)
     spawnmenu.AddCreationTab("Admin", BuildAdmin, "icon16/shield.png", 80, "ULX administration")
 end
 
@@ -835,6 +878,7 @@ local function SaveTabSelection()
     local creation = g_SpawnMenu:GetCreationMenu()
     if not IsValid(creation) or not isfunction(creation.GetCreationTab) then return end
     local tabs = creation:GetCreationTabs()
+    ApplyQTabSizing()
     for name, sheet in pairs(tabs or {}) do
         if istable(sheet) and IsValid(sheet.Tab) and not sheet.Tab._2007RPWrapped then
             local tab = sheet.Tab
