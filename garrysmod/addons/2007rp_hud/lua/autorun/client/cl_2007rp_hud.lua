@@ -8,6 +8,7 @@ HUD.HookID = "2007RP_CustomLocalHUD"
 HUD.Model = nil
 HUD.ModelPath = nil
 HUD.Avatar = nil
+HUD.AvatarSteamID = nil
 HUD.Health = 100
 HUD.Armour = 0
 HUD.LastModelSync = 0
@@ -153,8 +154,8 @@ local function PaintHUD()
     local jobName = GetJobName(ply)
     local rpName = GetDarkRPVar(ply, "rpname", ply:Nick())
 
-    local maxHealth = 100
-    if GAMEMODE and GAMEMODE.Config and tonumber(GAMEMODE.Config.startinghealth) then
+    local maxHealth = math.max(tonumber(ply:GetMaxHealth()) or 100, 1)
+    if maxHealth <= 1 and GAMEMODE and GAMEMODE.Config and tonumber(GAMEMODE.Config.startinghealth) then
         maxHealth = math.max(GAMEMODE.Config.startinghealth, 1)
     end
 
@@ -179,7 +180,11 @@ local function PaintHUD()
     if IsValid(HUD.Avatar) then
         HUD.Avatar:SetSize(avatarSize, avatarSize)
         HUD.Avatar:SetPos(avatarX, avatarY)
-        HUD.Avatar:SetPlayer(ply, 64)
+        local steamID = ply:SteamID64()
+        if HUD.AvatarSteamID ~= steamID then
+            HUD.Avatar:SetPlayer(ply, 64)
+            HUD.AvatarSteamID = steamID
+        end
         HUD.Avatar:PaintManual()
     end
 
