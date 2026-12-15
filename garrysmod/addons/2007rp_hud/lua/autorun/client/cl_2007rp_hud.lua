@@ -141,7 +141,7 @@ local function SyncPortrait(ply)
     end
 
     model:SetPos(vector_origin)
-    model:SetAngles(Angle(0, 180, 0))
+    model:SetAngles(Angle(0, 0, 0))
     model:SetupBones()
 end
 
@@ -158,12 +158,13 @@ local function DrawPortrait(x, y, w, h, ply)
 
     local mins, maxs = model:GetRenderBounds()
     local height = math.max(maxs.z - mins.z, 64)
-    local focusZ = math.Clamp(mins.z + height * 0.79, mins.z + 48, maxs.z)
+    local focusZ = math.Clamp(mins.z + height * 0.86, mins.z + 48, maxs.z)
     local focus = Vector(0, 0, focusZ)
-    local cameraPos = Vector(82, 0, focusZ + 2)
+    -- Close portrait framing: face and shoulders, not the full character.
+    local cameraPos = Vector(54, 0, focusZ + 1)
     local cameraAng = (focus - cameraPos):Angle()
 
-    cam.Start3D(cameraPos, cameraAng, 36, x, y, w, h, 1, 4096)
+    cam.Start3D(cameraPos, cameraAng, 30, x, y, w, h, 1, 4096)
         render.SuppressEngineLighting(true)
         render.SetLightingOrigin(vector_origin)
         render.ResetModelLighting(0.9, 0.9, 0.9)
@@ -213,10 +214,10 @@ local function PaintHUD()
     HUD.Armour = Lerp(FrameTime() * 8, HUD.Armour, targetArmour)
 
     -- Main card and restrained orange accent matching the job-selection UI.
-    draw.RoundedBox(5, x - 1 * scale, y - 1 * scale, w + 2 * scale, h + 2 * scale, COL.edge)
+    draw.RoundedBox(4, x - 1 * scale, y - 1 * scale, w + 2 * scale, h + 2 * scale, COL.edge)
     draw.RoundedBox(5, x, y, w, h, COL.panel)
-    draw.RoundedBoxEx(6, x, y, 5 * scale, h, COL.orange, true, false, true, false)
-    draw.RoundedBox(4, x + 7 * scale, y + 7 * scale, w - 14 * scale, h - 14 * scale, COL.inner)
+    draw.RoundedBoxEx(5, x, y, 3 * scale, h, COL.orange, true, false, true, false)
+    draw.RoundedBox(4, x + 4 * scale, y + 4 * scale, w - 8 * scale, h - 8 * scale, COL.inner)
 
     local avatarSize = 48 * scale
     local avatarX, avatarY = x + 16 * scale, y + 16 * scale
