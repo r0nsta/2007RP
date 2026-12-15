@@ -61,6 +61,17 @@ local function FilterPropTables()
         end
     end
 
+    -- Addon spawnlists may be registered after the native menu is created.
+    -- Filter at registration time as well as pruning already-populated tables.
+    if isfunction(spawnmenu.AddPropCategory) and not spawnmenu._2007RPAddPropCategoryWrapped then
+        local originalAddPropCategory = spawnmenu.AddPropCategory
+        spawnmenu.AddPropCategory = function(filename, name, contents, icon, id, parentid, needsapp)
+            if not PROP_ALLOWLIST[name or ""] then return end
+            return originalAddPropCategory(filename, name, contents, icon, id, parentid, needsapp)
+        end
+        spawnmenu._2007RPAddPropCategoryWrapped = true
+    end
+
     local sources = {
         isfunction(spawnmenu.GetPropTable) and spawnmenu.GetPropTable() or nil,
         isfunction(spawnmenu.GetCustomPropTable) and spawnmenu.GetCustomPropTable() or nil
