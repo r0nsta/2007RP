@@ -8,8 +8,8 @@ Extend Garry's Mod's existing native SpawnMenu rather than drawing a replacement
 
 - Q uses the engine's native hold-to-open/release-to-close behaviour.
 - On a fresh session, Q opens the native Spawnlists/Props tab.
-- F4 toggles the same native SpawnMenu and initially selects Jobs.
-- After the player manually selects a tab, both keys reopen on that remembered tab.
+- F4 is disabled during the current test phase; suppress the legacy DarkRP F4 bind so no second menu appears.
+- Q is the only menu-opening key for now; Q reopens the last manually selected tab.
 - No duplicate or second Derma frame is created.
 
 ## Native interface and Props
@@ -26,7 +26,7 @@ Extend Garry's Mod's existing native SpawnMenu rather than drawing a replacement
   - Items and Weapons
   - Counter-Strike: Source: Map Props
 - Remove stock Weapons, Entities, Vehicles, Post Process, Dupes and Saves tabs.
-- Hide the stock Tools pane in this player-facing menu. Do not globally remove tool definitions or disable tools elsewhere.
+- Preserve the native Tools pane and tool definitions. Filter the CreationMenu tabs separately; do not globally remove tools.
 - Do not modify stock Garry's Mod files.
 
 ## Added CreationMenu tabs
@@ -44,7 +44,7 @@ Extend Garry's Mod's existing native SpawnMenu rather than drawing a replacement
 - Register tabs through `spawnmenu.AddCreationTab`.
 - Filter existing prop tables rather than rebuilding the prop browser.
 - Use the native SpawnMenu and CreationMenu; do not create a parallel DFrame.
-- Route F4 to open/toggle the native SpawnMenu and select Jobs/last-selected tab.
+- Do not route F4 to the unified menu during the current test phase; suppress the legacy DarkRP F4 bind.
 - Persist manual tab selection in a client cookie.
 - Keep DarkRP/ULX authoritative for actions and permissions.
 - Handle spawnmenu reloads without duplicating tabs/hooks.
@@ -53,12 +53,12 @@ Extend Garry's Mod's existing native SpawnMenu rather than drawing a replacement
 ## Acceptance checklist
 
 - [ ] Q opens native SpawnMenu on Props and closes on release.
-- [ ] F4 toggles the same native SpawnMenu, initially on Jobs.
-- [ ] Manual tab selection is remembered across both keys.
+- [ ] F4 does not open either menu during the Q-only test phase.
+- [ ] Manual tab selection is remembered across Q openings.
 - [ ] No custom replacement frame or duplicate menu exists.
 - [ ] Native prop tree, icons and spawning remain functional.
 - [ ] Only the approved nine prop categories appear.
-- [ ] Excluded stock creation tabs and Tools pane are unavailable through this menu.
+- [ ] Excluded stock CreationMenu tabs are absent and the native Tools pane remains visible.
 - [ ] Jobs and job-specific Entities function with the installed DarkRP version.
 - [ ] Placeholder tabs render.
 - [ ] Admin tab is visible only to authorised admins and opens ULX.
