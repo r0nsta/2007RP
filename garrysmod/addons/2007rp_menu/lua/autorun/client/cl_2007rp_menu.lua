@@ -198,6 +198,54 @@ local function GetJobs()
     return output
 end
 
+local function JobRequiresVote(job, ply)
+    if job.RequiresVote == nil then return job.vote == true end
+    if isfunction(job.RequiresVote) then
+        local ok, result = pcall(job.RequiresVote, ply, job.team)
+        return ok and result == true
+    end
+    return tobool(job.RequiresVote)
+end
+
+local function CanApplyForJob(job, ply)
+    if not IsValid(ply) then return false, "Player not ready" end
+    if ply:Team() == job.team then return false, "You already have this job" end
+
+    local required = job.NeedToChangeFrom
+    if isnumber(required) and ply:Team() ~= required then return false, "You must change from " .. team.GetName(required) end
+    if istable(required) and not table.HasValue(required, ply:Team()) then return false, "Your current job cannot apply" end
+
+    local adminLevel = tonumber(job.admin) or 0
+    if adminLevel == 1 and not IsAdmin(ply) then return false, "Admin only" end
+    if adminLevel > 1 and not ply:IsSuperAdmin() then return false, "Superadmin only" end
+
+    if job.customCheck then
+        local ok, allowed = pcall(job.customCheck, ply)
+        if ok and allowed == false then return false, "Your account does not meet this job's requirements" end
+    end
+
+    if isfunction(ply.isArrested) then
+        local ok, arrested = pcall(ply.isArrested, ply)
+        if ok and arrested then return false, "You cannot change jobs while arrested" end
+    end
+
+    local maximum = tonumber(job.max) or 0
+    local count = isnumber(job.team) and team.NumPlayers(job.team) or 0
+    if maximum > 0 then
+        if maximum % 1 == 0 and count >= maximum then return false, "This job is full" end
+        if maximum % 1 ~= 0 and player.GetCount() > 0 and (count + 1) / player.GetCount() > maximum then
+            return false, "This job is full"
+        end
+    end
+
+    if job.canStartVote then
+        local ok, allowed = pcall(job.canStartVote, ply)
+        if ok and allowed == false then return false, "A vote cannot be started right now" end
+    end
+
+    return true
+end
+
 local function BuildJobCard(parent, job)
     local card = AddCard(parent, 104)
     local stripe = job.color or Color(90, 90, 90)
@@ -234,7 +282,11 @@ local function BuildJobCard(parent, job)
         detail:SetWide(math.max(180, w - 150))
         become:SetPos(w - 124, 25)
     end
-    become:SetText("Become")
+    local canApply, reason = CanApplyForJob(job, LocalPlayer())
+    local needsVote = JobRequiresVote(job, LocalPlayer())
+    become:SetText(needsVote and "Request Vote" or "Become")
+    become:SetEnabled(canApply)
+    if not canApply then become:SetTooltip(reason or "Not currently available") end
     become:SetFont("DermaDefaultBold")
     become:SetTextColor(C.text)
     become.Paint = function(self, w, h)
@@ -242,8 +294,12 @@ local function BuildJobCard(parent, job)
     end
     become.DoClick = function()
         if not IsValid(LocalPlayer()) then return end
-        -- DarkRP validates job restrictions, custom checks, votes and cooldowns server-side.
-        RunConsoleCommand("darkrp", "job", tostring(job.command))
+        -- Match DarkRP's own F4 action, including jobs that require a vote.
+        if JobRequiresVote(job, LocalPlayer()) then
+            RunConsoleCommand("darkrp", "vote" .. tostring(job.command))
+        else
+            RunConsoleCommand("darkrp", tostring(job.command))
+        end
     end
 end
 
@@ -453,7 +509,7 @@ local function BuildEntityCard(parent, item, categoryName)
         if not isstring(item.cmd) or item.cmd == "" then return end
         -- The DarkRP purchase command is executed on the server, which rechecks
         -- job, customCheck, affordability, limits, alive/arrested state and hooks.
-        RunConsoleCommand(item.cmd)
+        RunConsoleCommand("darkrp", item.cmd)
     end
 end
 
