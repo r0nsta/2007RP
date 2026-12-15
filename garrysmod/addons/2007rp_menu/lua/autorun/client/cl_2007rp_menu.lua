@@ -529,7 +529,7 @@ local function BuildJobs()
         salary:SetText("$" .. string.Comma(tonumber(job.salary) or 0) .. "  /  PAYDAY")
         salary:SizeToContents()
         apply:SetText(RequiresVote(job, LocalPlayer()) and "Request Job Vote" or "Become this Job")
-        SetupInteractiveModel(modelPanel, GetJobModel(job), 1.0)
+        SetupInteractiveModel(modelPanel, GetJobModel(job), 1.1)
         RefreshRoster(entry)
     end
 
@@ -855,26 +855,154 @@ local function ApplyQTabSizing()
     FindSheets(creation, 0)
 end
 
+
+-- Client-side third-person camera. The toggle command can be bound from Settings.
+local thirdPersonEnabled = cookie.GetNumber("2007rp_thirdperson_enabled", 0) == 1
+concommand.Remove("2007rp_toggle_thirdperson")
+concommand.Add("2007rp_toggle_thirdperson", function()
+    thirdPersonEnabled = not thirdPersonEnabled
+    cookie.Set("2007rp_thirdperson_enabled", thirdPersonEnabled and "1" or "0")
+end)
+
+hook.Remove("CalcView", "2007RP_ThirdPersonCamera")
+hook.Add("CalcView", "2007RP_ThirdPersonCamera", function(ply, origin, angles, fov)
+    if not thirdPersonEnabled or ply ~= LocalPlayer() or not IsValid(ply) or not ply:Alive() or ply:InVehicle() then return end
+    local distance = 120
+    local desired = origin - angles:Forward() * distance + angles:Right() * 12 + Vector(0, 0, 8)
+    local trace = util.TraceHull({
+        start = origin,
+        endpos = desired,
+        mins = Vector(-4, -4, -4),
+        maxs = Vector(4, 4, 4),
+        filter = ply,
+        mask = MASK_SOLID
+    })
+    return {
+        origin = trace.HitPos,
+        angles = angles,
+        fov = fov,
+        drawviewer = true
+    }
+end)
+
 local function BuildSettings()
     local pnl = Panel()
-    Header(pnl, "Settings", "Personalise your 2007RP menu.")
-    local card = Card(pnl, 126)
+    Header(pnl, "Settings", "Personalise your 2007RP experience.")
+
+    local card = Card(pnl, 560)
     card:DockMargin(8, 12, 8, 8)
-    local label = vgui.Create("DLabel", card)
-    label:SetPos(16, 12) label:SetFont("DermaLarge") label:SetTextColor(C.text)
-    label:SetText("Q menu tab size") label:SizeToContents()
-    local description = vgui.Create("DLabel", card)
-    description:SetPos(16, 48) description:SetFont("DermaDefault") description:SetTextColor(C.muted)
-    description:SetText("Adjust the width and height of the tabs along the top of the Q menu.") description:SizeToContents()
-    local slider = vgui.Create("DNumSlider", card)
-    slider:SetPos(12, 76) slider:SetSize(520, 38) slider:SetText("Tab size")
-    slider:SetMin(0) slider:SetMax(40) slider:SetDecimals(0) slider:SetValue(GetTabScale())
-    slider.OnValueChanged = function(_, value)
-        cookie.Set("2007rp_q_tab_scale", tostring(math.Round(value)))
+
+    local function AddSlider(text, min, max, decimals, initial, callback)
+        local slider = vgui.Create("DNumSlider", card)
+        slider:Dock(TOP)
+        slider:DockMargin(12, 4, 12, 0)
+        slider:SetTall(38)
+        slider:SetText(text)
+        slider:SetMin(min)
+        slider:SetMax(max)
+        slider:SetDecimals(decimals or 0)
+        slider:SetValue(initial)
+        slider.OnValueChanged = function(_, value) callback(value) end
+        return slider
+    end
+
+    local title = vgui.Create("DLabel", card)
+    title:Dock(TOP)
+    title:DockMargin(14, 12, 10, 2)
+    title:SetFont("DermaLarge")
+    title:SetTextColor(C.text)
+    title:SetText("Interface and view")
+    title:SizeToContents()
+
+    AddSlider("Q menu tab size", 0, 20, 0, GetTabScale(), function(value)
+        local size = math.Round(math.Clamp(value, 0, 20))
+        cookie.Set("2007rp_q_tab_scale", tostring(size))
         timer.Simple(0, ApplyQTabSizing)
         timer.Simple(0.1, ApplyQTabSizing)
         timer.Simple(0.5, ApplyQTabSizing)
+    end)
+
+    AddSlider("Player FOV", 75, 110, 0, GetConVar("fov_desired"):GetInt(), function(value)
+        RunConsoleCommand("fov_desired", tostring(math.Round(value)))
+    end)
+
+    AddSlider("Viewmodel FOV", 54, 90, 0, GetConVar("viewmodel_fov"):GetInt(), function(value)
+        RunConsoleCommand("viewmodel_fov", tostring(math.Round(value)))
+    end)
+
+    local function AddToggle(labelText, command, defaultValue)
+        local check = vgui.Create("DCheckBoxLabel", card)
+        check:Dock(TOP)
+        check:DockMargin(16, 7, 12, 2)
+        check:SetText(labelText)
+        check:SetTextColor(C.text)
+        check:SetValue(GetConVar(command) and GetConVar(command):GetInt() or defaultValue)
+        check:SizeToContents()
+        check.OnChange = function(_, checked)
+            RunConsoleCommand(command, checked and "1" or "0")
+        end
+        return check
     end
+
+    AddToggle("Draw HUD", "cl_drawhud", 1)
+    AddToggle("Draw viewmodel", "r_drawviewmodel", 1)
+
+    local thirdTitle = vgui.Create("DLabel", card)
+    thirdTitle:Dock(TOP)
+    thirdTitle:DockMargin(14, 14, 10, 2)
+    thirdTitle:SetFont("DermaLarge")
+    thirdTitle:SetTextColor(C.text)
+    thirdTitle:SetText("Third-person")
+    thirdTitle:SizeToContents()
+
+    local thirdToggle = vgui.Create("DCheckBoxLabel", card)
+    thirdToggle:Dock(TOP)
+    thirdToggle:DockMargin(16, 7, 12, 2)
+    thirdToggle:SetText("Enable third-person camera")
+    thirdToggle:SetTextColor(C.text)
+    thirdToggle:SetValue(cookie.GetNumber("2007rp_thirdperson_enabled", 0))
+    thirdToggle:SizeToContents()
+    thirdToggle.OnChange = function(_, checked)
+        cookie.Set("2007rp_thirdperson_enabled", checked and "1" or "0")
+    end
+
+    local bindLabel = vgui.Create("DLabel", card)
+    bindLabel:Dock(TOP)
+    bindLabel:DockMargin(16, 10, 12, 2)
+    bindLabel:SetFont("DermaDefault")
+    bindLabel:SetTextColor(C.muted)
+    bindLabel:SetText("Toggle key (enter a key such as F6, then press Apply)")
+    bindLabel:SizeToContents()
+
+    local bindRow = vgui.Create("DPanel", card)
+    bindRow:Dock(TOP)
+    bindRow:DockMargin(12, 4, 12, 8)
+    bindRow:SetTall(30)
+    bindRow.Paint = nil
+
+    local bindEntry = vgui.Create("DTextEntry", bindRow)
+    bindEntry:Dock(FILL)
+    bindEntry:SetUpdateOnType(true)
+    bindEntry:SetPlaceholderText("F6")
+    local savedBind = cookie.GetString("2007rp_thirdperson_bind", "F6")
+    bindEntry:SetText(savedBind)
+
+    local applyBind = vgui.Create("DButton", bindRow)
+    applyBind:Dock(RIGHT)
+    applyBind:DockMargin(6, 0, 0, 0)
+    applyBind:SetWide(86)
+    applyBind:SetText("Apply")
+    applyBind.DoClick = function()
+        local key = string.Trim(bindEntry:GetValue() or ""):lower()
+        if not string.match(key, "^[a-z0-9]+$") then
+            notification.AddLegacy("Enter a valid key name, e.g. F6 or K.", NOTIFY_ERROR, 3)
+            return
+        end
+        RunConsoleCommand("bind", key, "2007rp_toggle_thirdperson")
+        cookie.Set("2007rp_thirdperson_bind", key:upper())
+        notification.AddLegacy("Third-person toggle bound to " .. key:upper(), NOTIFY_GENERIC, 3)
+    end
+
     return pnl
 end
 
