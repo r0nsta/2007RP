@@ -990,6 +990,7 @@ local function BuildSettings()
     bindButton.OnKeyCodePressed = function(self, keyCode)
         if not self._2007RPCapturing then return end
         self._2007RPCapturing = false
+        thirdPersonKeyCode = keyCode
         cookie.Set("2007rp_thirdperson_keycode", tostring(keyCode))
         self:SetText("Bound key: " .. (input.GetKeyName(keyCode) or tostring(keyCode)) .. "  |  Click to change")
         self:KillFocus()
