@@ -11,6 +11,7 @@ _G[ADDON] = MENU
 local PROPS_TAB
 local JOBS_TAB = "2007RP Jobs"
 local OPEN_SOURCE = "q"
+local QPressWasMenuAlreadyOpen = false
 local CUSTOM_TABS = {
     JOBS_TAB,
     "2007RP Entities",
@@ -515,6 +516,20 @@ end)
 hook.Remove("PlayerBindPress", "2007RP_NativeMenu_F4")
 hook.Add("PlayerBindPress", "2007RP_NativeMenu_F4", function(_, bind, pressed)
     bind = string.lower(bind or "")
+
+    -- If F4 already has the native menu open, tapping Q must not let the
+    -- engine's -menu command close that F4-pinned menu on key release.
+    if bind == "+menu" then
+        if pressed then
+            QPressWasMenuAlreadyOpen = IsValid(g_SpawnMenu) and g_SpawnMenu:IsVisible()
+            if QPressWasMenuAlreadyOpen then return true end
+        elseif QPressWasMenuAlreadyOpen then
+            QPressWasMenuAlreadyOpen = false
+            return true
+        end
+        return
+    end
+
     if bind ~= "gm_showspare2" or not pressed then return end
     if not IsValid(g_SpawnMenu) then
         RunConsoleCommand("spawnmenu_reload")
