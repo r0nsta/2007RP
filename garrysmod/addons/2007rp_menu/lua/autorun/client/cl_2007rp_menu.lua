@@ -259,7 +259,7 @@ local function GetJobs()
                         local level = tonumber(job.admin) or 0
                         local allowed = level <= 0 or (level == 1 and IsAdmin(ply)) or (level >= 2 and ply:IsSuperAdmin())
                         if allowed then
-                            jobs[#jobs + 1] = { data = job, category = category.name or "Other" }
+                            jobs[#jobs + 1] = { data = job, team = job.team or _, category = category.name or "Other" }
                             seen[job] = true
                         end
                     end
@@ -273,7 +273,7 @@ local function GetJobs()
             if istable(job) and job.command and not seen[job] then
                 local level = tonumber(job.admin) or 0
                 local allowed = level <= 0 or (level == 1 and IsAdmin(ply)) or (level >= 2 and ply:IsSuperAdmin())
-                if allowed then jobs[#jobs + 1] = { data = job, category = job.category or "Other" } end
+                if allowed then jobs[#jobs + 1] = { data = job, team = job.team or _, category = job.category or "Other" } end
             end
         end
     end
@@ -450,7 +450,7 @@ local function BuildJobs()
     local category = vgui.Create("DLabel", info)
     category:SetFont("DermaDefaultBold") category:SetTextColor(C.orange)
     local description = vgui.Create("DLabel", info)
-    description:SetFont("DermaDefault") description:SetTextColor(C.muted)
+    description:SetFont("DermaDefaultBold") description:SetTextColor(C.muted)
     description:SetWrap(true) description:SetAutoStretchVertical(true)
     local salary = vgui.Create("DLabel", info)
     salary:SetFont("DermaLarge") salary:SetTextColor(C.green)
@@ -479,14 +479,20 @@ local function BuildJobs()
         rosterTitle:SetPos(14, 14) rosterTitle:SetFont("DermaDefaultBold") rosterTitle:SetTextColor(C.text)
         rosterTitle:SetText("ON THIS JOB") rosterTitle:SizeToContents()
         local members = {}
+        local maximum = tonumber(job.max) or 0
+        local capacity = maximum == 0 and "Unlimited" or (maximum >= 1 and tostring(math.floor(maximum)) or tostring(math.floor(maximum * player.GetCount())))
+        local capLabel = vgui.Create("DLabel", roster)
+        capLabel:SetPos(14, 54) capLabel:SetFont("DermaDefaultBold") capLabel:SetTextColor(C.orange)
+        capLabel:SetText("CAPACITY  " .. team.NumPlayers(entry.team) .. " / " .. capacity) capLabel:SizeToContents()
         for _, ply in ipairs(player.GetAll()) do
-            if IsValid(ply) and ply:Team() == job.team then members[#members + 1] = ply end
+            if IsValid(ply) and ply:Team() == entry.team then members[#members + 1] = ply end
         end
         table.sort(members, function(x, y) return string.lower(x:Nick()) < string.lower(y:Nick()) end)
         rosterCount = vgui.Create("DLabel", roster)
         rosterCount:SetPos(14, 36) rosterCount:SetFont("DermaDefault") rosterCount:SetTextColor(C.green)
         rosterCount:SetText(#members .. " online") rosterCount:SizeToContents()
-        local y = 62
+        capLabel:SetText("CAPACITY  " .. #members .. " / " .. capacity) capLabel:SizeToContents()
+        local y = 84
         if #members == 0 then
             local empty = vgui.Create("DLabel", roster)
             empty:SetPos(14, y) empty:SetFont("DermaDefault") empty:SetTextColor(C.muted)
@@ -494,7 +500,7 @@ local function BuildJobs()
         else
             for _, member in ipairs(members) do
                 local row = vgui.Create("DButton", roster)
-                row:SetPos(10, y) row:SetSize(220, 30) row:SetText("")
+                row:SetPos(10, y) row:SetSize(math.max(1, roster:GetWide() - 20), 30) row:SetText("")
                 row.Paint = function(self, w, h)
                     surface.SetDrawColor(self:IsHovered() and Color(66, 66, 66) or Color(46, 46, 46)) surface.DrawRect(0, 0, w, h)
                     draw.SimpleText(IsValid(member) and member:Nick() or "Player left", "DermaDefaultBold", 9, h / 2, C.text, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
@@ -551,7 +557,7 @@ local function BuildJobs()
         title:SetPos(20, 18) title:SetWide(iw - 40)
         category:SetPos(22, 60) category:SetWide(iw - 44)
         description:SetPos(22, 100) description:SetSize(iw - 44, math.max(70, ih - 205))
-        salary:SetPos(22, ih - 104)
+        salary:SetPos(22, ih - 112)
         apply:SetPos(20, ih - 58) apply:SetWide(math.min(280, iw - 40))
     end
 
@@ -787,46 +793,21 @@ end
 local function BuildSettings()
     local pnl = Panel()
     Header(pnl, "Settings", "Personalise your 2007RP menu.")
-    local sheet = vgui.Create("DPropertySheet", pnl)
-    sheet:Dock(FILL)
-    sheet:DockMargin(8, 4, 8, 8)
-    local general = vgui.Create("DPanel", sheet)
-    general.Paint = function() end
-    local generalLabel = vgui.Create("DLabel", general)
-    generalLabel:Dock(TOP)
-    generalLabel:DockMargin(12, 14, 8, 0)
-    generalLabel:SetTextColor(C.muted)
-    generalLabel:SetText("General settings will appear here.")
-    local menu = vgui.Create("DPanel", sheet)
-    menu.Paint = function() end
-    local card = Card(menu, 100)
+    local card = Card(pnl, 126)
     card:DockMargin(8, 12, 8, 8)
     local label = vgui.Create("DLabel", card)
-    label:SetPos(14, 10)
-    label:SetFont("DermaDefaultBold")
-    label:SetTextColor(C.text)
-    label:SetText("Q menu tab size")
-    label:SizeToContents()
+    label:SetPos(16, 12) label:SetFont("DermaLarge") label:SetTextColor(C.text)
+    label:SetText("Q menu tab size") label:SizeToContents()
     local description = vgui.Create("DLabel", card)
-    description:SetPos(14, 34)
-    description:SetFont("DermaDefault")
-    description:SetTextColor(C.muted)
-    description:SetText("Adjust the width and height of the tabs along the top of the Q menu.")
-    description:SizeToContents()
+    description:SetPos(16, 48) description:SetFont("DermaDefault") description:SetTextColor(C.muted)
+    description:SetText("Adjust the width and height of the tabs along the top of the Q menu.") description:SizeToContents()
     local slider = vgui.Create("DNumSlider", card)
-    slider:SetPos(10, 56)
-    slider:SetSize(430, 34)
-    slider:SetText("Tab size")
-    slider:SetMin(0)
-    slider:SetMax(20)
-    slider:SetDecimals(0)
-    slider:SetValue(GetTabScale())
+    slider:SetPos(12, 76) slider:SetSize(520, 38) slider:SetText("Tab size")
+    slider:SetMin(0) slider:SetMax(20) slider:SetDecimals(0) slider:SetValue(GetTabScale())
     slider.OnValueChanged = function(_, value)
         cookie.Set("2007rp_q_tab_scale", tostring(math.Round(value)))
         timer.Simple(0, ApplyQTabSizing)
     end
-    sheet:AddSheet("Settings", general, "icon16/cog.png")
-    sheet:AddSheet("Menu", menu, "icon16/application_view_list.png")
     return pnl
 end
 
@@ -867,78 +848,68 @@ local function BuildAdmin()
     return pnl
 end
 
-local function PruneSpawnlistBrowseUI()
+local function RemoveStockSpawnlistSections()
+    -- Prevent Sandbox from creating the Games and addon spawnlist tree nodes.
+    hook.Remove("PopulateContent", "GameProps")
+    hook.Remove("GameContentChanged", "RefreshSpawnmenuGames")
+    hook.Remove("PopulateContent", "AddCustomContent")
+    hook.Remove("OnSaveSpawnlist", "DoSaveSpawnlist")
+    hook.Remove("OnRevertSpawnlist", "DoRevertSpawnlists")
+
     if not IsValid(g_SpawnMenu) or not isfunction(g_SpawnMenu.GetCreationMenu) then return end
     local creation = g_SpawnMenu:GetCreationMenu()
     if not IsValid(creation) then return end
 
-    local function PanelLabel(panel)
-        if not IsValid(panel) then return "" end
-        if isfunction(panel.GetText) then
-            local ok, value = pcall(panel.GetText, panel)
-            if ok and isstring(value) and value ~= "" then return string.Trim(string.lower(value)) end
-        end
-        if isfunction(panel.GetLabel) then
-            local ok, label = pcall(panel.GetLabel, panel)
-            if ok and IsValid(label) and isfunction(label.GetText) then
-                return string.Trim(string.lower(tostring(label:GetText() or "")))
+    local function StripContentPanel(content)
+        if not IsValid(content) then return end
+        if IsValid(content.OldSpawnlists) then content.OldSpawnlists:Remove() end
+        local sidebar = content.ContentNavBar
+        if not IsValid(sidebar) then return end
+        if IsValid(sidebar.Search) then sidebar.Search:Remove() end
+        if IsValid(sidebar.Toolbox) then sidebar.Toolbox:Remove() end
+        if IsValid(sidebar.SaveNotification) then sidebar.SaveNotification:Remove() end
+        if IsValid(sidebar.Tree) then
+            for _, node in ipairs(sidebar.Tree:GetNodes() or {}) do
+                local label = string.lower(string.Trim(tostring(node:GetText() or "")))
+                if label == "browse" or label == "addons" or label == "games" or
+                    label == "#spawnmenu.category.browse" or
+                    label == "#spawnmenu.category.addon_spawnlists" or
+                    label == "#spawnmenu.category.games" or
+                    label == "#spawnmenu.category.your_spawnlists" then
+                    node:Remove()
+                end
             end
         end
-        for _, child in ipairs(panel:GetChildren()) do
-            if IsValid(child) and child:GetClassName() == "DLabel" then
-                local value = string.Trim(string.lower(tostring(child:GetText() or "")))
-                if value ~= "" then return value end
-            end
-        end
-        return ""
+        content:InvalidateLayout(true)
     end
 
-    local function HasTree(panel, depth)
-        if not IsValid(panel) or depth > 5 then return false end
-        for _, child in ipairs(panel:GetChildren()) do
-            if IsValid(child) then
-                local class = child:GetClassName()
-                if string.find(class, "Tree", 1, true) then return true end
-                if HasTree(child, depth + 1) then return true end
+    -- Wrap the real native tab factory, not arbitrary panels or labels.
+    local tabs = creation.GetCreationTabs and creation:GetCreationTabs() or {}
+    for _, tab in pairs(tabs) do
+        if istable(tab) and isfunction(tab.Function) and not tab._2007RPContentWrapped then
+            local original = tab.Function
+            tab.Function = function(...)
+                local content = original(...)
+                StripContentPanel(content)
+                timer.Simple(0, function() StripContentPanel(content) end)
+                return content
             end
-        end
-        return false
-    end
-
-    local function Walk(panel)
-        if not IsValid(panel) then return end
-        local children = table.Copy(panel:GetChildren())
-        local spawnlistContainer = HasTree(panel, 1)
-        for _, child in ipairs(children) do
-            if not IsValid(child) then continue end
-            local class = child:GetClassName()
-            local label = PanelLabel(child)
-            if string.find(class, "Tree", 1, true) and
-                (label == "browse" or label == "addons" or label == "games") then
-                child:Remove()
-            elseif spawnlistContainer and (class == "DTextEntry" or class == "DSearchEntry" or class == "DSearchBox") then
-                child:Remove()
-            else
-                Walk(child)
-            end
+            tab._2007RPContentWrapped = true
         end
     end
-
-    Walk(creation)
 end
 
 local function ScheduleSpawnlistCleanup()
-    timer.Simple(0.1, PruneSpawnlistBrowseUI)
-    timer.Simple(0.5, PruneSpawnlistBrowseUI)
-    timer.Simple(1, PruneSpawnlistBrowseUI)
-    timer.Simple(2, PruneSpawnlistBrowseUI)
-    timer.Simple(5, PruneSpawnlistBrowseUI)
+    RemoveStockSpawnlistSections()
+    timer.Simple(0, RemoveStockSpawnlistSections)
+    timer.Simple(0.2, RemoveStockSpawnlistSections)
 end
 
 local function RegisterNativeTabs()
     if not spawnmenu or not isfunction(spawnmenu.GetCreationTabs) then return end
     InstallToolFilter()
     InstallPropTableFilters()
+    RemoveStockSpawnlistSections()
 
     -- Keep the engine's real Spawnlists tab and discard stock player-facing tabs.
     local tabs = spawnmenu.GetCreationTabs()
