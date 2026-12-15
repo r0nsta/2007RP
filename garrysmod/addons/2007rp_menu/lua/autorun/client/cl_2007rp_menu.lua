@@ -59,8 +59,15 @@ local function IsAdmin(ply)
     return IsValid(ply) and (ply:IsAdmin() or ply:IsSuperAdmin())
 end
 
+local function GetPanelHost(parent)
+    if IsValid(parent) and isfunction(parent.GetCanvas) then
+        return parent:GetCanvas()
+    end
+    return parent
+end
+
 local function AddLabel(parent, value, font, color, height)
-    local label = vgui.Create("DLabel", parent)
+    local label = vgui.Create("DLabel", GetPanelHost(parent))
     label:Dock(TOP)
     label:DockMargin(12, 8, 12, 2)
     label:SetTall(height or 22)
@@ -80,7 +87,7 @@ end
 
 local function AddNotice(parent, title, message)
     AddHeader(parent, title, message)
-    local panel = vgui.Create("DPanel", parent)
+    local panel = vgui.Create("DPanel", GetPanelHost(parent))
     panel:Dock(TOP)
     panel:DockMargin(12, 14, 12, 0)
     panel:SetTall(58)
@@ -105,7 +112,7 @@ local function NewScroll(parent)
 end
 
 local function AddCard(parent, height)
-    local card = vgui.Create("DPanel", parent)
+    local card = vgui.Create("DPanel", GetPanelHost(parent))
     card:Dock(TOP)
     card:DockMargin(10, 5, 10, 5)
     card:SetTall(height or 88)
@@ -301,7 +308,7 @@ local function BuildPropIcon(parent, item)
     if item.type ~= "model" or not isstring(item.model) then return end
     if not util.IsValidModel(item.model) then return end
 
-    local icon = vgui.Create("DSpawnIcon", parent)
+    local icon = parent:Add("DSpawnIcon")
     icon:SetModel(item.model, tonumber(item.skin) or 0)
     icon:SetSize(72, 72)
     icon:SetTooltip(string.GetFileFromFilename(item.model))
@@ -319,7 +326,8 @@ function MENU:ShowPropCategory(category)
     self.PropItems:Clear()
     self.PropsCategory = category.name
 
-    local title = vgui.Create("DLabel", self.PropItems)
+    local canvas = self.PropItems:GetCanvas()
+    local title = vgui.Create("DLabel", canvas)
     title:Dock(TOP)
     title:DockMargin(8, 4, 8, 8)
     title:SetTall(22)
@@ -327,8 +335,9 @@ function MENU:ShowPropCategory(category)
     title:SetTextColor(C.orange)
     title:SetText(category.name)
 
-    local layout = vgui.Create("DIconLayout", self.PropItems)
+    local layout = vgui.Create("DIconLayout", canvas)
     layout:Dock(TOP)
+    layout:SetStretchHeight(true)
     layout:DockMargin(4, 0, 4, 4)
     layout:SetSpaceX(8)
     layout:SetSpaceY(8)
@@ -341,7 +350,7 @@ function MENU:ShowPropCategory(category)
     end
 
     if count == 0 then
-        local empty = vgui.Create("DLabel", self.PropItems)
+        local empty = vgui.Create("DLabel", canvas)
         empty:Dock(TOP)
         empty:DockMargin(8, 10, 8, 0)
         empty:SetTall(24)
@@ -372,7 +381,7 @@ local function BuildProps(parent)
     MENU.PropItems = items
 
     for _, category in ipairs(categories) do
-        local button = vgui.Create("DButton", categoryList)
+        local button = vgui.Create("DButton", categoryList:GetCanvas())
         button:Dock(TOP)
         button:DockMargin(2, 2, 2, 2)
         button:SetTall(30)
