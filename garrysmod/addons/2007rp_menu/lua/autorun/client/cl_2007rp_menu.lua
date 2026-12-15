@@ -424,7 +424,7 @@ local function RegisterNativeTabs()
     PROPS_TAB = nil
     for name in pairs(tabs) do
         local lower = string.lower(tostring(name))
-        if string.find(lower, "spawnlist", 1, true) then
+        if string.find(lower, "spawnlist", 1, true) or string.find(lower, "content_tab", 1, true) then
             PROPS_TAB = name
         elseif string.StartWith(tostring(name), "2007RP ") then
             tabs[name] = nil
@@ -435,7 +435,7 @@ local function RegisterNativeTabs()
 
     FilterPropTables()
     if not PROPS_TAB then
-        ErrorNoHalt("[2007RP] Native Spawnlists tab was not found; custom tabs will still be registered.\n")
+        ErrorNoHalt("[2007RP] Native Props/Spawnlists tab was not found; custom tabs will still be registered.\n")
     end
 
     spawnmenu.AddCreationTab(JOBS_TAB, BuildJobs, "icon16/group.png", 20, "DarkRP jobs")
