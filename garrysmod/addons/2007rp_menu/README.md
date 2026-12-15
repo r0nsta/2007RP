@@ -1,6 +1,6 @@
-# 2007RP Unified Q / F4 Menu
+# 2007RP Native Q / F4 Menu Extension
 
-A Derma-based replacement menu for the stock Q spawn menu and DarkRP F4 menu.
+This addon extends Garry's Mod's **existing native SpawnMenu**. It does not create a replacement Derma frame.
 
 ## Install
 
@@ -10,49 +10,51 @@ Copy the `2007rp_menu` folder into the server's:
 garrysmod/addons/
 ```
 
-Restart the server. Make sure clients receive the addon through the same Workshop collection or addon distribution method used by your server.
+Restart the server and distribute the addon to clients using the server's normal Workshop/addon delivery method.
 
 ## Controls
 
-- **Q** — opens on Props while held; closes on release if Q opened it.
-- **F4** — toggles the same menu, initially on Jobs.
-- After a player clicks a tab, both keys reopen on that last-selected tab.
-- Escape closes the menu.
+- **Q** — uses Garry's Mod's native hold-to-open/release-to-close behaviour. On a fresh session it opens the original Spawnlists/Props tab.
+- **F4** — toggles the same native SpawnMenu, initially on Jobs.
+- After a tab is manually selected, both keys reopen on the remembered tab.
+- There is one native SpawnMenu frame; no second menu is created.
 
-The default key binds are `+menu` for Q and `gm_showspare2` for F4. If your server uses different binds, update the matching bind strings in the client Lua file.
+## Native interface
 
-## Included
+- Retains the stock SpawnMenu frame, CreationMenu property sheet, Spawnlists tab, category tree, content panel and native spawn icons.
+- Filters the engine and addon spawnlist tables to the approved categories only: Construction Props, Comic Props, Plastic, Basic, Gears, Half-Life 2: Props, Combine, Items and Weapons, and Counter-Strike: Source: Map Props.
+- Removes the stock Weapons, Entities, Vehicles, Post Process, Dupes, Saves and Tools interface from this player-facing menu. Tool definitions are not globally removed.
+- Adds Jobs, Entities, Inventory, Loadout, Casino and Misc as native CreationMenu tabs. Admins also receive Admin.
+- Hides the native Tools pane so it cannot be opened through this menu.
 
-- **Props:** reads the existing engine and addon spawnlists; displays only Construction Props, Comic Props, Plastic, Basic, Gears, Half-Life 2: Props, Combine, Items and Weapons, and Counter-Strike: Source: Map Props. It does not create a duplicate prop catalogue.
-- **Jobs:** reads DarkRP's job/category data and uses DarkRP's normal job command so the server retains authority over job changes.
-- **Entities:** lists DarkRP custom entities allowed for the player's current team. Purchase buttons call the entity's normal DarkRP command; DarkRP remains responsible for checking job restrictions, custom checks, price, limits, and purchase hooks.
-- **Inventory, Loadout, Casino, Misc:** intentionally empty Coming soon panels.
-- **Admin:** shown to engine admins/superadmins. The button opens the installed ULX menu with `ulx menu`; ULX remains responsible for command permissions.
+## Tabs
 
-The stock Weapons, Entities, Vehicles, Post Process, Dupes, Saves and Tools tabs are not included in this menu. No global tool definitions are removed or disabled.
+- **Props:** the original GMod Spawnlists tab and original prop content/spawn behaviour, filtered by category.
+- **Jobs:** DarkRP jobs and normal DarkRP job/vote commands.
+- **Entities:** DarkRP custom entities available to the player's current job. Purchase commands are sent through DarkRP for server-side validation.
+- **Inventory, Loadout, Casino, Misc:** empty Coming soon placeholders.
+- **Admin:** opens the installed ULX XGUI menu using `ulx menu`; visible only when the client is recognised as an admin.
 
 ## Compatibility and safety
 
-- Requires Garry's Mod.
-- Jobs and DarkRP custom entities require DarkRP.
-- The Admin integration requires ULX/ULib to be installed for the XGUI menu.
-- The client UI only filters what is displayed. DarkRP and ULX continue to enforce all actions server-side.
-- This addon does not add server net messages or client-controlled admin actions.
-- It does not modify stock Garry's Mod files.
+- Requires Garry's Mod and a gamemode that provides the native Sandbox SpawnMenu/CreationMenu APIs.
+- Jobs and DarkRP entities require DarkRP.
+- Admin integration requires ULX/ULib.
+- Client-side filtering is presentation only. DarkRP and ULX remain responsible for server-side permissions and actions.
+- No stock Garry's Mod files are modified.
+- The addon does not globally disable or remove tool definitions.
 
-## Important test checklist
+## In-game test checklist
 
-Before live use, test on the exact server build and with the actual DarkRP/ULX versions:
+1. Fresh join: Q opens the native SpawnMenu on Spawnlists/Props and closes on release.
+2. Fresh join: F4 opens that same native menu on Jobs; F4 again closes it.
+3. Click Jobs, Props and another custom tab; close and verify both keys reopen the last manually selected tab.
+4. Confirm there is only one menu frame and the native Spawnlists tree/icons still work.
+5. Confirm only the nine approved prop categories appear and models spawn normally.
+6. Test job changes, votes, admin-only jobs and custom checks.
+7. Test job-specific entity visibility and server-side purchase denials.
+8. Confirm regular players do not see Admin and authorised admins can open ULX.
+9. Confirm stock Weapons, Entities, Vehicles, Post Process, Dupes, Saves and Tools interfaces are absent.
+10. Check client console after a full restart and after `spawnmenu_reload`.
 
-1. Fresh join: Q opens Props; F4 opens Jobs.
-2. Click another tab, close, then verify both keys reopen that tab.
-3. Hold Q and release it; verify the menu closes.
-4. Open with F4, tap Q, release Q; verify the F4-opened menu stays open.
-5. Verify all nine prop categories and their models; test actual spawning.
-6. Verify job categories, admin-only jobs, job changes, votes and custom checks.
-7. Verify entity visibility for multiple jobs and server-side purchase denials.
-8. Verify regular players cannot see Admin and admins can open ULX XGUI.
-9. Verify no stock excluded tabs or Tools tab can be reached through the unified menu.
-10. Check client/server console for Lua errors after a Lua refresh and full restart.
-
-This repository does not contain a server configuration, DarkRP installation, ULX installation, or a running GMod test environment. Compatibility with the target server therefore still needs in-game verification.
+This repository does not include a running GMod test server or installed DarkRP/ULX runtime. The implementation has been aligned with the public native SpawnMenu/CreationMenu API, but still needs in-game verification on the target server.
