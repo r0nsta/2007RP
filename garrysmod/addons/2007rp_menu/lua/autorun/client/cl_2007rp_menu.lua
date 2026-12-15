@@ -9,17 +9,22 @@ local MENU = _G[ADDON] or {}
 _G[ADDON] = MENU
 
 local PROPS_TAB
-local JOBS_TAB = "2007RP Jobs"
+local JOBS_TAB = "Jobs"
 local OPEN_SOURCE = "q"
 local QPressWasMenuAlreadyOpen = false
+local CUSTOM_TAB_NAMES = {
+    ["Jobs"] = true, ["Entities"] = true, ["Inventory"] = true,
+    ["Loadout"] = true, ["Casino"] = true, ["Misc"] = true, ["Admin"] = true
+}
+
 local CUSTOM_TABS = {
     JOBS_TAB,
-    "2007RP Entities",
-    "2007RP Inventory",
-    "2007RP Loadout",
-    "2007RP Casino",
-    "2007RP Misc",
-    "2007RP Admin"
+    "Entities",
+    "Inventory",
+    "Loadout",
+    "Casino",
+    "Misc",
+    "Admin"
 }
 
 local PROP_ALLOWED_PATHS = {
@@ -321,65 +326,159 @@ local function CanApply(job, ply)
     return true
 end
 
+local function GetJobModel(job)
+    local model = job and job.model
+    if istable(model) then
+        model = model[1]
+    end
+    if not isstring(model) or model == "" then
+        local ply = LocalPlayer()
+        model = IsValid(ply) and ply:GetModel() or "models/player/kleiner.mdl"
+    end
+    return model
+end
+
 local function BuildJobs()
     local pnl = Panel()
-    Header(pnl, "Jobs", "Choose a profession. DarkRP validates your application on the server.")
+    Header(pnl, "Jobs", "Browse available professions and preview your character before applying.")
+
     local jobs = GetJobs()
     if #jobs == 0 then
         Notice(pnl, "No jobs found", "DarkRP has not exposed any job definitions yet.")
         return pnl
     end
 
-    local current
+    local selected = jobs[1]
+    local previewCard = Card(pnl, 244)
+    previewCard:DockMargin(8, 6, 8, 10)
+
+    local modelPanel = vgui.Create("DModelPanel", previewCard)
+    modelPanel:SetPos(8, 8)
+    modelPanel:SetSize(174, 226)
+    modelPanel:SetFOV(34)
+    modelPanel:SetAnimated(true)
+    modelPanel.LayoutEntity = function(self, ent)
+        if self.bAnimated then self:RunAnimation() end
+    end
+
+    local previewTitle = vgui.Create("DLabel", previewCard)
+    previewTitle:SetPos(194, 12)
+    previewTitle:SetFont("DermaLarge")
+    previewTitle:SetTextColor(C.text)
+    previewTitle:SetText("Select a job")
+
+    local previewCategory = vgui.Create("DLabel", previewCard)
+    previewCategory:SetPos(196, 48)
+    previewCategory:SetFont("DermaDefaultBold")
+    previewCategory:SetTextColor(C.orange)
+    previewCategory:SetText("")
+
+    local previewDescription = vgui.Create("DLabel", previewCard)
+    previewDescription:SetPos(196, 76)
+    previewDescription:SetFont("DermaDefault")
+    previewDescription:SetTextColor(C.muted)
+    previewDescription:SetWrap(true)
+    previewDescription:SetAutoStretchVertical(true)
+    previewDescription:SetText("")
+
+    local previewMeta = vgui.Create("DLabel", previewCard)
+    previewMeta:SetPos(196, 174)
+    previewMeta:SetFont("DermaDefaultBold")
+    previewMeta:SetTextColor(C.text)
+    previewMeta:SetText("")
+
+    local applyButton = vgui.Create("DButton", previewCard)
+    applyButton:SetSize(150, 30)
+    applyButton:SetText("Become this Job")
+    applyButton:SetPos(0, 204)
+
+    local function UpdatePreview(entry)
+        selected = entry
+        local job = entry.data
+        local model = GetJobModel(job)
+        previewTitle:SetText(tostring(job.name or "Unnamed job"))
+        previewTitle:SizeToContents()
+        previewCategory:SetText(tostring(entry.category or "Other"))
+        previewCategory:SizeToContents()
+        previewDescription:SetWide(math.max(180, previewCard:GetWide() - 218))
+        previewDescription:SetText(tostring(job.description or "No description provided."))
+        previewMeta:SetText("Salary: $" .. string.Comma(tonumber(job.salary) or 0) ..
+            (RequiresVote(job, LocalPlayer()) and "    •    Vote required" or ""))
+        previewMeta:SizeToContents()
+        applyButton:SetText(RequiresVote(job, LocalPlayer()) and "Request Job Vote" or "Become this Job")
+
+        modelPanel:SetModel(model)
+        local ent = modelPanel:GetEntity()
+        if IsValid(ent) then
+            local mn, mx = ent:GetRenderBounds()
+            local size = math.max(math.abs(mn.x) + math.abs(mx.x), math.abs(mn.y) + math.abs(mx.y), math.abs(mn.z) + math.abs(mx.z))
+            local center = (mn + mx) * 0.5
+            modelPanel:SetLookAt(center)
+            modelPanel:SetCamPos(center + Vector(size * 1.15, size * 1.15, size * 0.35))
+        end
+    end
+
+    previewCard.PerformLayout = function(self, w, h)
+        modelPanel:SetSize(174, h - 16)
+        previewTitle:SetWide(math.max(180, w - 210))
+        previewCategory:SetWide(math.max(180, w - 210))
+        previewDescription:SetWide(math.max(180, w - 218))
+        previewDescription:SetPos(196, 76)
+        previewMeta:SetPos(196, h - 62)
+        applyButton:SetPos(w - 166, h - 42)
+    end
+
+    applyButton.DoClick = function()
+        if not selected then return end
+        local job = selected.data
+        if RequiresVote(job, LocalPlayer()) then
+            RunConsoleCommand("darkrp", "vote" .. tostring(job.command))
+        else
+            RunConsoleCommand("darkrp", tostring(job.command))
+        end
+    end
+
+    local currentCategory
     for _, entry in ipairs(jobs) do
         local job = entry.data
-        if current ~= entry.category then
-            current = entry.category
+        if currentCategory ~= entry.category then
+            currentCategory = entry.category
             local label = vgui.Create("DLabel", pnl)
             label:Dock(TOP)
-            label:DockMargin(9, 8, 8, 2)
+            label:DockMargin(9, 8, 8, 3)
             label:SetTall(22)
             label:SetFont("DermaDefaultBold")
             label:SetTextColor(C.orange)
-            label:SetText(current)
+            label:SetText(tostring(currentCategory))
         end
 
-        local card = Card(pnl, 84)
-        local title = vgui.Create("DLabel", card)
-        title:SetPos(10, 7)
-        title:SetSize(360, 20)
-        title:SetFont("DermaDefaultBold")
-        title:SetTextColor(C.text)
-        title:SetText(job.name or "Unnamed job")
-
-        local detail = vgui.Create("DLabel", card)
-        detail:SetPos(10, 29)
-        detail:SetSize(440, 46)
-        detail:SetFont("DermaDefault")
-        detail:SetTextColor(C.muted)
-        detail:SetWrap(true)
-        detail:SetText(tostring(job.description or "No description provided.") ..
-            "\nSalary: $" .. string.Comma(tonumber(job.salary) or 0) ..
-            (RequiresVote(job, LocalPlayer()) and "  |  Requires vote" or ""))
-
-        local button = vgui.Create("DButton", card)
-        button:SetSize(112, 28)
-        button:SetText(RequiresVote(job, LocalPlayer()) and "Request Vote" or "Become")
-        -- Always dispatch the native DarkRP command; the server validates eligibility.
-        button:SetEnabled(true)
-        button:SetPos(0, 27)
-        card.PerformLayout = function(self, w)
-            detail:SetWide(math.max(160, w - 145))
-            button:SetPos(w - 122, 27)
+        local row = Card(pnl, 66)
+        local selectButton = vgui.Create("DButton", row)
+        selectButton:Dock(FILL)
+        selectButton:DockMargin(8, 7, 8, 7)
+        selectButton:SetText("")
+        selectButton.Paint = function(self, w, h)
+            local isSelected = selected == entry
+            surface.SetDrawColor(isSelected and Color(75, 58, 43) or Color(48, 48, 48))
+            surface.DrawRect(0, 0, w, h)
+            surface.SetDrawColor(isSelected and C.orange or C.border)
+            surface.DrawOutlinedRect(0, 0, w, h, 1)
+            draw.SimpleText(tostring(job.name or "Unnamed job"), "DermaDefaultBold", 12, 10, C.text, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+            local summary = string.gsub(tostring(job.description or "No description provided."), "[\r\n]+", " ")
+            draw.SimpleText(summary, "DermaDefault", 12, 32, C.muted, TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+            draw.SimpleText("$" .. string.Comma(tonumber(job.salary) or 0), "DermaDefaultBold", w - 12, 10, C.green, TEXT_ALIGN_RIGHT, TEXT_ALIGN_TOP)
         end
-        button.DoClick = function()
-            if RequiresVote(job, LocalPlayer()) then
-                RunConsoleCommand("darkrp", "vote" .. tostring(job.command))
-            else
-                RunConsoleCommand("darkrp", tostring(job.command))
+        selectButton.DoClick = function()
+            UpdatePreview(entry)
+            for _, child in ipairs(pnl:GetChildren()) do
+                if IsValid(child) and child:GetClassName() == "DPanel" and child ~= previewCard then
+                    child:InvalidateLayout(true)
+                end
             end
         end
     end
+
+    UpdatePreview(selected)
     return pnl
 end
 
@@ -523,7 +622,7 @@ local function RegisterNativeTabs()
         local lower = string.lower(tostring(name))
         if string.find(lower, "spawnlist", 1, true) or string.find(lower, "content_tab", 1, true) then
             PROPS_TAB = name
-        elseif string.StartWith(tostring(name), "2007RP ") then
+        elseif CUSTOM_TAB_NAMES[tostring(name)] == true then
             tabs[name] = nil
         else
             tabs[name] = nil
@@ -536,20 +635,20 @@ local function RegisterNativeTabs()
     end
 
     spawnmenu.AddCreationTab(JOBS_TAB, BuildJobs, "icon16/group.png", 20, "DarkRP jobs")
-    spawnmenu.AddCreationTab("2007RP Entities", BuildEntities, "icon16/box.png", 30, "Job-specific DarkRP entities")
-    spawnmenu.AddCreationTab("2007RP Inventory", function()
+    spawnmenu.AddCreationTab("Entities", BuildEntities, "icon16/box.png", 30, "Job-specific DarkRP entities")
+    spawnmenu.AddCreationTab("Inventory", function()
         return BuildPlaceholder("Inventory", "Your personal inventory will be added in a later development phase.")
     end, "icon16/briefcase.png", 40)
-    spawnmenu.AddCreationTab("2007RP Loadout", function()
+    spawnmenu.AddCreationTab("Loadout", function()
         return BuildPlaceholder("Loadout", "Saved loadouts will be added in a later development phase.")
     end, "icon16/gun.png", 50)
-    spawnmenu.AddCreationTab("2007RP Casino", function()
+    spawnmenu.AddCreationTab("Casino", function()
         return BuildPlaceholder("Casino", "Casino features will be added in a later development phase.")
     end, "icon16/coins.png", 60)
-    spawnmenu.AddCreationTab("2007RP Misc", function()
+    spawnmenu.AddCreationTab("Misc", function()
         return BuildPlaceholder("Misc", "Additional server utilities will be added here.")
     end, "icon16/application_view_list.png", 70)
-    spawnmenu.AddCreationTab("2007RP Admin", BuildAdmin, "icon16/shield.png", 80, "ULX administration")
+    spawnmenu.AddCreationTab("Admin", BuildAdmin, "icon16/shield.png", 80, "ULX administration")
 end
 
 local function SaveTabSelection()
@@ -561,7 +660,7 @@ local function SaveTabSelection()
         if istable(sheet) and IsValid(sheet.Tab) and not sheet.Tab._2007RPWrapped then
             local tab = sheet.Tab
             local tabName = name
-            if tabName == "2007RP Admin" and not IsAdmin(LocalPlayer()) then
+            if tabName == "Admin" and not IsAdmin(LocalPlayer()) then
                 if isfunction(tab.SetEnabled) then tab:SetEnabled(false) end
                 if isfunction(tab.SetTextColor) then tab:SetTextColor(C.muted) end
             end
@@ -586,6 +685,12 @@ end)
 hook.Remove("SpawnMenuOpened", "2007RP_NativeMenu_RouteQ")
 hook.Add("SpawnMenuOpened", "2007RP_NativeMenu_RouteQ", function()
     local remembered = cookie.GetString("2007rp_last_menu_tab", "")
+    local legacyNames = {
+        ["2007RP Jobs"] = "Jobs", ["2007RP Entities"] = "Entities",
+        ["2007RP Inventory"] = "Inventory", ["2007RP Loadout"] = "Loadout",
+        ["2007RP Casino"] = "Casino", ["2007RP Misc"] = "Misc", ["2007RP Admin"] = "Admin"
+    }
+    remembered = legacyNames[remembered] or remembered
     local target = remembered
     if target == "" then target = PROPS_TAB end
     if target and spawnmenu.GetCreationTabs()[target] then
