@@ -3,3 +3,5 @@
 // Prevent players from spawning ragdolls and scripted effects.
 sbox_maxragdolls 0
 sbox_maxeffects 0
+// Disable noclip for all players.
+sbox_noclip 0
