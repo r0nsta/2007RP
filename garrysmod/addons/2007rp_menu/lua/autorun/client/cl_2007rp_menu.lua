@@ -340,8 +340,10 @@ end
 
 local function SetupInteractiveModel(panel, model, scale)
     if not IsValid(panel) then return end
+    local previousLook = panel:GetLookAt()
+    local previousCam = panel:GetCamPos()
     panel:SetModel(isstring(model) and model ~= "" and model or "models/player/kleiner.mdl")
-    panel:SetFOV(32)
+    panel:SetFOV(34)
     panel:SetAnimated(true)
     panel._2007RPYaw = 0
     panel._2007RPZoom = 1
@@ -352,17 +354,42 @@ local function SetupInteractiveModel(panel, model, scale)
         ent:SetAngles(Angle(0, self._2007RPYaw or 0, 0))
     end
 
-    local function FrameModel(self)
+    local function GetCamera(self)
         local ent = self:GetEntity()
         if not IsValid(ent) then return end
         local mins, maxs = ent:GetRenderBounds()
         local center = (mins + maxs) * 0.5
-        local height = math.max(24, maxs.z - mins.z)
-        local distance = height * 1.15 * (self._2007RPZoom or 1) * (self._2007RPScale or 1)
-        self:SetLookAt(center + Vector(0, 0, height * 0.04))
-        self:SetCamPos(center + Vector(distance, distance * 0.12, height * 0.02))
+        local size = maxs - mins
+        local radius = math.max(size.x, size.y, size.z, 24) * 0.5
+        local fov = math.rad(self:GetFOV() * 0.5)
+        local distance = (radius / math.sin(fov)) * 1.35 * (self._2007RPZoom or 1) * (self._2007RPScale or 1)
+        local look = center + Vector(0, 0, size.z * 0.04)
+        local cam = center + Vector(distance, distance * 0.10, size.z * 0.02)
+        return look, cam
     end
-    panel._2007RPFrameModel = FrameModel
+    panel._2007RPGetCamera = GetCamera
+    panel._2007RPTargetLook = nil
+    panel._2007RPTargetCam = nil
+    panel._2007RPCurrentLook = previousLook
+    panel._2007RPCurrentCam = previousCam
+
+    panel.Think = function(self)
+        local look, cam = GetCamera(self)
+        if not look then return end
+        self._2007RPTargetLook = look
+        self._2007RPTargetCam = cam
+        local blend = math.min(FrameTime() * 7, 1)
+        if not self._2007RPCurrentLook or not self._2007RPCurrentCam then
+            self._2007RPCurrentLook = look
+            self._2007RPCurrentCam = cam
+        else
+            self._2007RPCurrentLook = LerpVector(blend, self._2007RPCurrentLook, look)
+            self._2007RPCurrentCam = LerpVector(blend, self._2007RPCurrentCam, cam)
+        end
+        self:SetLookAt(self._2007RPCurrentLook)
+        self:SetCamPos(self._2007RPCurrentCam)
+    end
+
     panel.OnMousePressed = function(self, code)
         if code == MOUSE_LEFT then
             self._2007RPDragging = true
@@ -376,7 +403,7 @@ local function SetupInteractiveModel(panel, model, scale)
             self:MouseCapture(false)
         end
     end
-    panel.OnCursorMoved = function(self, x, y)
+    panel.OnCursorMoved = function(self)
         if self._2007RPDragging then
             local mx = gui.MouseX()
             self._2007RPYaw = (self._2007RPYaw or 0) + (mx - (self._2007RPLastX or mx)) * 0.65
@@ -384,11 +411,9 @@ local function SetupInteractiveModel(panel, model, scale)
         end
     end
     panel.OnMouseWheeled = function(self, delta)
-        self._2007RPZoom = math.Clamp((self._2007RPZoom or 1) - delta * 0.08, 0.55, 1.8)
-        if self._2007RPFrameModel then self._2007RPFrameModel(self) end
+        self._2007RPZoom = math.Clamp((self._2007RPZoom or 1) - delta * 0.08, 0.55, 2.5)
         return true
     end
-    panel._2007RPFrameModel(panel)
 end
 
 local function CreateModelThumbnail(parent, model)
@@ -411,29 +436,29 @@ local function BuildJobs()
     end
 
     local selected = jobs[1]
-    local previewCard = Card(pnl, 292)
+    local previewCard = Card(pnl, 584)
     previewCard:DockMargin(8, 6, 8, 10)
 
     local modelPanel = vgui.Create("DModelPanel", previewCard)
     modelPanel:SetPos(8, 8)
-    modelPanel:SetSize(220, 274)
+    modelPanel:SetSize(320, 560)
     modelPanel:SetMouseInputEnabled(true)
     modelPanel:SetKeyboardInputEnabled(false)
 
     local previewTitle = vgui.Create("DLabel", previewCard)
-    previewTitle:SetPos(244, 12)
+    previewTitle:SetPos(344, 18)
     previewTitle:SetFont("DermaLarge")
     previewTitle:SetTextColor(C.text)
     previewTitle:SetText("Select a job")
 
     local previewCategory = vgui.Create("DLabel", previewCard)
-    previewCategory:SetPos(246, 48)
+    previewCategory:SetPos(346, 58)
     previewCategory:SetFont("DermaDefaultBold")
     previewCategory:SetTextColor(C.orange)
     previewCategory:SetText("")
 
     local previewDescription = vgui.Create("DLabel", previewCard)
-    previewDescription:SetPos(246, 76)
+    previewDescription:SetPos(346, 92)
     previewDescription:SetFont("DermaDefault")
     previewDescription:SetTextColor(C.muted)
     previewDescription:SetWrap(true)
@@ -441,7 +466,7 @@ local function BuildJobs()
     previewDescription:SetText("")
 
     local previewMeta = vgui.Create("DLabel", previewCard)
-    previewMeta:SetPos(246, 212)
+    previewMeta:SetPos(346, 430)
     previewMeta:SetFont("DermaDefaultBold")
     previewMeta:SetTextColor(C.text)
     previewMeta:SetText("")
@@ -466,16 +491,16 @@ local function BuildJobs()
         previewMeta:SizeToContents()
         applyButton:SetText(RequiresVote(job, LocalPlayer()) and "Request Job Vote" or "Become this Job")
 
-        SetupInteractiveModel(modelPanel, model, 1.0)
+        SetupInteractiveModel(modelPanel, model, 1.35)
     end
 
     previewCard.PerformLayout = function(self, w, h)
-        modelPanel:SetSize(220, h - 16)
-        previewTitle:SetWide(math.max(180, w - 270))
-        previewCategory:SetWide(math.max(180, w - 270))
-        previewDescription:SetWide(math.max(180, w - 270))
-        previewDescription:SetPos(246, 76)
-        previewMeta:SetPos(246, h - 62)
+        modelPanel:SetSize(320, h - 16)
+        previewTitle:SetWide(math.max(180, w - 390))
+        previewCategory:SetWide(math.max(180, w - 390))
+        previewDescription:SetWide(math.max(180, w - 390))
+        previewDescription:SetPos(346, 92)
+        previewMeta:SetPos(346, h - 62)
         applyButton:SetPos(w - 166, h - 42)
     end
 
@@ -730,16 +755,29 @@ local function ApplyQTabSizing()
     local creation = g_SpawnMenu:GetCreationMenu()
     if not IsValid(creation) or not isfunction(creation.GetCreationTabs) then return end
     local larger = LargerTabsEnabled()
-    for _, sheet in pairs(creation:GetCreationTabs() or {}) do
-        local tab = istable(sheet) and sheet.Tab or nil
-        if IsValid(tab) then
-            tab:SetTall(larger and 28 or 22)
-            if isfunction(tab.SetFont) then tab:SetFont(larger and "DermaDefaultBold" or "DermaDefault") end
-            if isfunction(tab.SizeToContents) then tab:SizeToContents() end
-            if larger then tab:SetWide(tab:GetWide() + 8) end
+    if not creation._2007RPOriginalPerformLayout then
+        creation._2007RPOriginalPerformLayout = creation.PerformLayout
+        creation.PerformLayout = function(self, ...)
+            if isfunction(self._2007RPOriginalPerformLayout) then self._2007RPOriginalPerformLayout(self, ...) end
+            for _, sheet in pairs(self:GetCreationTabs() or {}) do
+                local tab = istable(sheet) and sheet.Tab or nil
+                if IsValid(tab) then
+                    local w, h = tab:GetSize()
+                    local x, y = tab:GetPos()
+                    tab:SetSize(w + (LargerTabsEnabled() and 14 or 0), h + (LargerTabsEnabled() and 8 or 0))
+                    tab:SetPos(x, y - (LargerTabsEnabled() and 3 or 0))
+                end
+            end
         end
     end
     creation:InvalidateLayout(true)
+    for _, sheet in pairs(creation:GetCreationTabs() or {}) do
+        local tab = istable(sheet) and sheet.Tab or nil
+        if IsValid(tab) then
+            local w, h = tab:GetSize()
+            tab:SetSize(math.max(w, larger and 94 or 0), h + (larger and 8 or 0))
+        end
+    end
 end
 
 local function BuildMisc()
@@ -800,23 +838,19 @@ end
 local function PruneSpawnlistBrowseUI()
     if not IsValid(g_SpawnMenu) or not isfunction(g_SpawnMenu.GetCreationMenu) then return end
     local creation = g_SpawnMenu:GetCreationMenu()
-    if not IsValid(creation) or not isfunction(creation.GetCreationTabs) then return end
-    local tabs = creation:GetCreationTabs()
-    local props = PROPS_TAB and tabs[PROPS_TAB]
-    local root = istable(props) and (props.ContentPanel or props.Panel) or nil
-    if not IsValid(root) then return end
-
+    if not IsValid(creation) then return end
     local function Walk(panel)
         if not IsValid(panel) then return end
-        for _, child in ipairs(panel:GetChildren()) do
+        local children = table.Copy(panel:GetChildren())
+        for _, child in ipairs(children) do
             if not IsValid(child) then continue end
             local class = child:GetClassName()
-            if class == "DTree_Node" or class == "DTreeNode" then
-                local label = isfunction(child.GetText) and string.Trim(string.lower(tostring(child:GetText() or ""))) or ""
-                if label == "browse" then
-                    child:Remove()
-                    continue
-                end
+            local label = ""
+            if isfunction(child.GetText) then label = string.Trim(string.lower(tostring(child:GetText() or ""))) end
+            if (class == "DTree_Node" or class == "DTreeNode") and
+                (label == "browse" or label == "addons" or label == "games") then
+                child:Remove()
+                continue
             end
             if class == "DTextEntry" or class == "DSearchEntry" then
                 child:Remove()
@@ -825,7 +859,7 @@ local function PruneSpawnlistBrowseUI()
             Walk(child)
         end
     end
-    Walk(root)
+    Walk(creation)
 end
 
 local function ScheduleSpawnlistCleanup()
