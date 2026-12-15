@@ -852,9 +852,12 @@ local function RemoveStockSpawnlistSections()
     -- Prevent Sandbox from creating the Games and addon spawnlist tree nodes.
     hook.Remove("PopulateContent", "GameProps")
     hook.Remove("GameContentChanged", "RefreshSpawnmenuGames")
-    hook.Remove("PopulateContent", "AddCustomContent")
     hook.Remove("OnSaveSpawnlist", "DoSaveSpawnlist")
     hook.Remove("OnRevertSpawnlist", "DoRevertSpawnlists")
+    if spawnmenu and isfunction(spawnmenu.GetCustomPropTable) and not spawnmenu._2007RPHideAddonSpawnlists then
+        spawnmenu.GetCustomPropTable = function() return {} end
+        spawnmenu._2007RPHideAddonSpawnlists = true
+    end
 
     if not IsValid(g_SpawnMenu) or not isfunction(g_SpawnMenu.GetCreationMenu) then return end
     local creation = g_SpawnMenu:GetCreationMenu()
