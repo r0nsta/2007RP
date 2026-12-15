@@ -925,6 +925,33 @@ local function RegisterNativeTabs()
         end
     end
 
+    if PROPS_TAB and istable(tabs[PROPS_TAB]) and not tabs[PROPS_TAB]._2007RPFactoryWrapped then
+        local originalFactory = tabs[PROPS_TAB].Function
+        if isfunction(originalFactory) then
+            tabs[PROPS_TAB].Function = function(...)
+                local content = originalFactory(...)
+                if IsValid(content) then
+                    if IsValid(content.OldSpawnlists) then content.OldSpawnlists:Remove() end
+                    local sidebar = content.ContentNavBar
+                    if IsValid(sidebar) then
+                        if IsValid(sidebar.Search) then sidebar.Search:Remove() end
+                        if IsValid(sidebar.Toolbox) then sidebar.Toolbox:Remove() end
+                        if IsValid(sidebar.SaveNotification) then sidebar.SaveNotification:Remove() end
+                        if IsValid(sidebar.Tree) then
+                            for _, node in ipairs(sidebar.Tree:GetNodes() or {}) do
+                                local label = string.lower(string.Trim(tostring(node:GetText() or "")))
+                                if label == "browse" or label == "#spawnmenu.category.browse" then node:Remove() end
+                            end
+                        end
+                    end
+                    content:InvalidateLayout(true)
+                end
+                return content
+            end
+            tabs[PROPS_TAB]._2007RPFactoryWrapped = true
+        end
+    end
+
     FilterPropTables()
     if not PROPS_TAB then
         ErrorNoHalt("[2007RP] Native Props/Spawnlists tab was not found; custom tabs will still be registered.\n")
