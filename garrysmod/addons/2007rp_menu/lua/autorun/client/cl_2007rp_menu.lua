@@ -494,7 +494,9 @@ local function BuildJobs()
 
     local function UpdatePreview(entry)
         if not entry or selected == entry or phase ~= "idle" then return end
-        pending = entry progress = 1 phase = "closing"
+        pending = entry
+        progress = 1
+        phase = "closing"
     end
 
     previewCard.PerformLayout = function(self, w, h)
@@ -785,7 +787,9 @@ local function BuildSettings()
 end
 
 local function BuildMisc()
-    return BuildPlaceholder("Misc", "Additional server utilities and quality-of-life options will appear here.")
+    local pnl = Panel()
+    Notice(pnl, "Misc", "Additional server utilities and quality-of-life options will appear here.")
+    return pnl
 end
 
 local function BuildPlaceholder(name, message)
