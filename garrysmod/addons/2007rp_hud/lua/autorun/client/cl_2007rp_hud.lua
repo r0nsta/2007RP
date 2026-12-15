@@ -249,7 +249,7 @@ local function PaintHUD()
 
     -- Labels sit below the larger Steam avatar; values align in the information column.
     draw.SimpleText("SALARY", "2007RP.HUD.Label", labelLeft, y + 91 * scale, COL.muted, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-    draw.SimpleText(FormatMoney(salary) .. " / payday", "2007RP.HUD.Value", right, y + 91 * scale, COL.green, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
+    draw.SimpleText(FormatMoney(salary) .. " / payday", "2007RP.HUD.Value", infoLeft, y + 91 * scale, COL.green, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 
     draw.SimpleText("HP", "2007RP.HUD.Label", labelLeft, y + 125 * scale, COL.white, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
     local barX = infoLeft
