@@ -55,7 +55,7 @@ DarkRP.disabledDefaults["jobs"] = {
     ["gundealer"] = false,
     ["hobo"]      = false,
     ["mayor"]     = false,
-    ["medic"]     = false,
+    ["medic"]     = true, -- Removed from the server job list.
     ["mobboss"]   = false,
 }
 
