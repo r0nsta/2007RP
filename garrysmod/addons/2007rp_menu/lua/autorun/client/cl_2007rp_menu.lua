@@ -858,17 +858,33 @@ local function ApplyQTabSizing()
 end
 
 
--- Client-side third-person camera. The key is captured in the Settings panel
--- and handled here, avoiding the protected "bind" console command.
+-- Client-side camera and viewmodel preferences.
 local thirdPersonEnabled = cookie.GetNumber("2007rp_thirdperson_enabled", 0) == 1
 local playerFOV = cookie.GetNumber("2007rp_player_fov", 90)
 local thirdPersonKeyCode = cookie.GetNumber("2007rp_thirdperson_keycode", KEY_F6)
-hook.Remove("PlayerButtonDown", "2007RP_ThirdPersonKey")
-hook.Add("PlayerButtonDown", "2007RP_ThirdPersonKey", function(ply, button)
-    if ply ~= LocalPlayer() or gui.IsGameUIVisible() then return end
-    if button == thirdPersonKeyCode then
-        thirdPersonEnabled = not thirdPersonEnabled
-        cookie.Set("2007rp_thirdperson_enabled", thirdPersonEnabled and "1" or "0")
+local viewmodelHidden = cookie.GetNumber("2007rp_viewmodel_hidden", 0) == 1
+local keyWasDown = {}
+local captureBindButton
+
+hook.Remove("Think", "2007RP_ClientPreferences")
+hook.Add("Think", "2007RP_ClientPreferences", function()
+    -- Poll key edges clientside. This works without changing protected console binds.
+    for keyCode = 1, KEY_LAST do
+        local down = input.IsKeyDown(keyCode)
+        if down and not keyWasDown[keyCode] then
+            if IsValid(captureBindButton) then
+                thirdPersonKeyCode = keyCode
+                cookie.Set("2007rp_thirdperson_keycode", tostring(keyCode))
+                captureBindButton:SetText("Bound key: " .. (input.GetKeyName(keyCode) or tostring(keyCode)) .. "  |  Click to change")
+                captureBindButton._2007RPCapturing = false
+                captureBindButton:KillFocus()
+                captureBindButton = nil
+            elseif keyCode == thirdPersonKeyCode and not gui.IsGameUIVisible() and not vgui.GetKeyboardFocus() then
+                thirdPersonEnabled = not thirdPersonEnabled
+                cookie.Set("2007rp_thirdperson_enabled", thirdPersonEnabled and "1" or "0")
+            end
+        end
+        keyWasDown[keyCode] = down
     end
 end)
 
@@ -896,6 +912,11 @@ hook.Add("CalcView", "2007RP_ThirdPersonCamera", function(ply, origin, angles, f
         fov = targetFOV,
         drawviewer = true
     }
+end)
+
+hook.Remove("PreDrawViewModel", "2007RP_HideViewmodel")
+hook.Add("PreDrawViewModel", "2007RP_HideViewmodel", function()
+    if viewmodelHidden then return true end
 end)
 
 local function BuildSettings()
@@ -951,7 +972,17 @@ local function BuildSettings()
     end
 
     AddToggle("Draw HUD", "cl_drawhud", 1)
-    AddToggle("Draw viewmodel", "r_drawviewmodel", 1)
+    local viewmodelToggle = vgui.Create("DCheckBoxLabel", card)
+    viewmodelToggle:Dock(TOP)
+    viewmodelToggle:DockMargin(16, 7, 12, 2)
+    viewmodelToggle:SetText("Draw viewmodel")
+    viewmodelToggle:SetTextColor(C.text)
+    viewmodelToggle:SetValue(viewmodelHidden and 0 or 1)
+    viewmodelToggle:SizeToContents()
+    viewmodelToggle.OnChange = function(_, checked)
+        viewmodelHidden = not checked
+        cookie.Set("2007rp_viewmodel_hidden", viewmodelHidden and "1" or "0")
+    end
 
     local thirdTitle = vgui.Create("DLabel", card)
     thirdTitle:Dock(TOP)
@@ -985,21 +1016,15 @@ local function BuildSettings()
     bindButton:Dock(TOP)
     bindButton:DockMargin(12, 4, 12, 8)
     bindButton:SetTall(30)
-    local savedKey = cookie.GetNumber("2007rp_thirdperson_keycode", KEY_F6)
-    bindButton:SetText("Bound key: " .. (input.GetKeyName(savedKey) or "F6") .. "  |  Click, then press a key")
+    bindButton:SetText("Bound key: " .. (input.GetKeyName(savedKey) or "F6") .. "  |  Click to change")
     bindButton.DoClick = function(self)
-        self:SetText("Press any key...")
-        self:RequestFocus()
-        self:SetKeyboardInputEnabled(true)
+        if IsValid(captureBindButton) then
+            captureBindButton._2007RPCapturing = false
+        end
+        captureBindButton = self
         self._2007RPCapturing = true
-    end
-    bindButton.OnKeyCodePressed = function(self, keyCode)
-        if not self._2007RPCapturing then return end
-        self._2007RPCapturing = false
-        thirdPersonKeyCode = keyCode
-        cookie.Set("2007rp_thirdperson_keycode", tostring(keyCode))
-        self:SetText("Bound key: " .. (input.GetKeyName(keyCode) or tostring(keyCode)) .. "  |  Click to change")
-        self:KillFocus()
+        self:SetText("Press a key now...")
+        self:RequestFocus()
     end
 
     return pnl
