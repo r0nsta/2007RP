@@ -22,10 +22,10 @@ Restart the server and distribute the addon to clients using the server's normal
 ## Native interface
 
 - Retains the stock SpawnMenu frame, CreationMenu property sheet, Spawnlists tab, category tree, content panel and native spawn icons.
-- Filters the engine and addon spawnlist tables to the approved categories only: Construction Props, Comic Props, Plastic, Basic, Gears, Half-Life 2: Props, Combine, Items and Weapons, and Counter-Strike: Source: Map Props.
+- Filters engine and addon spawnlists by the exact approved paths: Construction Props, Comic Props, Builder → Basic/Plastic/Gears, Half-Life 2 → Props/Combine/Items and Weapons, and Counter-Strike: Source → Map Props.
 - Removes the stock Weapons, Entities, Vehicles, Post Process, Dupes, Saves and Tools interface from this player-facing menu. Tool definitions are not globally removed.
 - Adds Jobs, Entities, Inventory, Loadout, Casino and Misc as native CreationMenu tabs. Admins also receive Admin.
-- Preserves the native Tools pane and tool definitions. The player-facing CreationMenu is filtered separately.
+- Preserves the native Tools pane and tool definitions, while excluding the tools listed in the specification, including Finger Poser.
 
 ## Tabs
 
